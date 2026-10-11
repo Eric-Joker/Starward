@@ -3187,4 +3187,10 @@ After retrieving the data, you can save it to the database in any language or ex
   <data name="PreMergeWindow_Completed" xml:space="preserve">
     <value>Merge completed</value>
   </data>
+  <data name="GachaLogPage_ImportUIGF4UseUIGF4Window" xml:space="preserve">
+    <value>This is a UIGF v4.x file</value>
+  </data>
+  <data name="GachaLogPage_ImportUIGF4UseUIGF4WindowDesc" xml:space="preserve">
+    <value>UIGF v4.x files cannot be imported through the legacy import. Use the "UIGF v4.2" button instead, where you can select the archives to import.</value>
+  </data>
 </root>
