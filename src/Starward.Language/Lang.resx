@@ -3301,4 +3301,10 @@ After retrieving the data, you can save it to the database in any language or ex
 <data name="GachaStatsCard_NoUpProbability" xml:space="preserve">
     <value>No-UP rate</value>
   </data>
+<data name="MapTool_BigMap" xml:space="preserve">
+    <value>World Map</value>
+  </data>
+<data name="MapTool_Map" xml:space="preserve">
+    <value>Map</value>
+  </data>
 </root>
