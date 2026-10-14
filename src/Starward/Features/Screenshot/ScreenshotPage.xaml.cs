@@ -214,15 +214,7 @@ public sealed partial class ScreenshotPage : PageBase
                 GameBiz.nap => @"ScreenShot",
                 _ => null,
             };
-            if (name is null || relativePath is null)
-            {
-                var config = await _hoyoplayService.GetGameConfigAsync(CurrentGameId);
-                if (config is not null)
-                {
-                    name ??= config.ExeFileName.Replace(".exe", "");
-                    relativePath ??= config.GameScreenshotDir;
-                }
-            }
+            relativePath ??= (await _hoyoplayService.GetGameConfigAsync(CurrentGameId))?.GameScreenshotDir;
             string? folder = AppConfig.ScreenshotFolder;
             if (!Directory.Exists(folder))
             {
