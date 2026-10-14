@@ -426,17 +426,21 @@ internal class PlayTimeRecordService
 
 
     /// <summary>
-    /// 游戏进程名，不带 .exe 扩展名
+    /// 游戏进程名，不带 .exe 扩展名。以渠道配置为准，同一个区服的不同渠道进程名可能不同。
     /// </summary>
     /// <param name="gameId"></param>
     /// <returns></returns>
     public async Task<string> GetGameExeNameWithoutExtensionAsync(GameId gameId)
     {
-        string? name = GameLauncherService.GetGameExeName(gameId.GameBiz);
+        string? name = null;
+        try
+        {
+            name = (await _hoYoPlayService.GetGameConfigAsync(gameId))?.ExeFileName;
+        }
+        catch { }
         if (string.IsNullOrWhiteSpace(name))
         {
-            var config = await _hoYoPlayService.GetGameConfigAsync(gameId);
-            name = config?.ExeFileName;
+            name = GameLauncherService.GetGameExeName(gameId.GameBiz);
         }
         return name?.Replace(".exe", "") ?? throw new ArgumentOutOfRangeException($"Unknown game ({gameId.Id}, {gameId.GameBiz}).");
     }
