@@ -3187,4 +3187,7 @@ Después de recuperar los datos, puede guardarlos en la base de datos en cualqui
   <data name="PreMergeWindow_Completed" xml:space="preserve">
     <value>Combinación completada</value>
   </data>
+  <data name="AppBackground_AudioOutputUnavailableVideoPaused" xml:space="preserve">
+    <value>El dispositivo de salida de audio no está disponible, por lo que el fondo de video se ha pausado y se muestra una imagen estática. La reproducción se reanudará automáticamente cuando el dispositivo vuelva a estar disponible.</value>
+  </data>
 </root>

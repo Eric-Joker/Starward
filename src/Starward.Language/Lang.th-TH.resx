@@ -3181,4 +3181,7 @@
   <data name="PreMergeWindow_Completed" xml:space="preserve">
     <value>ผสานเสร็จสิ้น</value>
   </data>
+  <data name="AppBackground_AudioOutputUnavailableVideoPaused" xml:space="preserve">
+    <value>อุปกรณ์เอาต์พุตเสียงไม่พร้อมใช้งาน จึงหยุดพื้นหลังวิดีโอไว้ชั่วคราวและแสดงภาพนิ่งแทน จะเล่นต่อโดยอัตโนมัติเมื่ออุปกรณ์กลับมาใช้งานได้</value>
+  </data>
 </root>

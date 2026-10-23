@@ -3187,4 +3187,7 @@ Dopo aver recuperato i dati, puoi salvarli nel database in qualsiasi lingua o es
   <data name="PreMergeWindow_Completed" xml:space="preserve">
     <value>Unione completata</value>
   </data>
+  <data name="AppBackground_AudioOutputUnavailableVideoPaused" xml:space="preserve">
+    <value>Il dispositivo di uscita audio non è disponibile, quindi lo sfondo video è stato messo in pausa e viene mostrata un'immagine statica. La riproduzione riprenderà automaticamente quando il dispositivo sarà di nuovo disponibile.</value>
+  </data>
 </root>

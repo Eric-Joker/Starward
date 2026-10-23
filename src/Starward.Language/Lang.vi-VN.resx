@@ -3187,4 +3187,7 @@ Sau khi lấy được dữ liệu, bạn có thể lưu dữ liệu ở bất k
   <data name="PreMergeWindow_Completed" xml:space="preserve">
     <value>Hợp nhất hoàn tất</value>
   </data>
+  <data name="AppBackground_AudioOutputUnavailableVideoPaused" xml:space="preserve">
+    <value>Thiết bị đầu ra âm thanh không khả dụng nên hình nền video đã tạm dừng và hiển thị ảnh tĩnh. Video sẽ tự động phát lại khi thiết bị khả dụng trở lại.</value>
+  </data>
 </root>
