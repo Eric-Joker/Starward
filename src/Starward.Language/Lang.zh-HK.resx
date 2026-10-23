@@ -3127,4 +3127,7 @@
   <data name="AdvancedSetting_ItIsAlreadyAnInstalledVersionOrRunningOnARemovableStorageDeviceSoNoConversionIsNeeded" xml:space="preserve">
     <value>已是安裝版或正在可移除式儲存裝置上執行，無需轉換。</value>
   </data>
+  <data name="AppBackground_AudioOutputUnavailableVideoPaused" xml:space="preserve">
+    <value>音頻輸出設備不可用，視頻背景已暫停並顯示靜態圖片。設備恢復後會自動繼續播放。</value>
+  </data>
 </root>

@@ -3128,4 +3128,7 @@ Puede enviar los datos exportados al siguiente repositorio:</value>
   <data name="AdvancedSetting_ItIsAlreadyAnInstalledVersionOrRunningOnARemovableStorageDeviceSoNoConversionIsNeeded" xml:space="preserve">
     <value>Ya es una versión instalada o se está ejecutando en un dispositivo de almacenamiento extraíble, por lo que no es necesaria la conversión.</value>
   </data>
+  <data name="AppBackground_AudioOutputUnavailableVideoPaused" xml:space="preserve">
+    <value>El dispositivo de salida de audio no está disponible, por lo que el fondo de video se ha pausado y se muestra una imagen estática. La reproducción se reanudará automáticamente cuando el dispositivo vuelva a estar disponible.</value>
+  </data>
 </root>

@@ -3127,4 +3127,7 @@
   <data name="AdvancedSetting_ItIsAlreadyAnInstalledVersionOrRunningOnARemovableStorageDeviceSoNoConversionIsNeeded" xml:space="preserve">
     <value>すでにインストール版であるか、リムーバブルストレージ上で実行されているため、変換は不要です。</value>
   </data>
+  <data name="AppBackground_AudioOutputUnavailableVideoPaused" xml:space="preserve">
+    <value>音声出力デバイスを使用できないため、動画背景を一時停止して静止画を表示しています。デバイスが使用可能になると自動的に再生を再開します。</value>
+  </data>
 </root>

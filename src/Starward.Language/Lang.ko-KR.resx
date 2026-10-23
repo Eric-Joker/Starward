@@ -3128,4 +3128,7 @@
   <data name="AdvancedSetting_ItIsAlreadyAnInstalledVersionOrRunningOnARemovableStorageDeviceSoNoConversionIsNeeded" xml:space="preserve">
     <value>이미 설치 버전이거나 이동식 저장 장치에서 실행 중이므로 변환할 필요가 없습니다.</value>
   </data>
+  <data name="AppBackground_AudioOutputUnavailableVideoPaused" xml:space="preserve">
+    <value>오디오 출력 장치를 사용할 수 없어 비디오 배경을 일시 정지하고 정지 이미지를 표시합니다. 장치를 다시 사용할 수 있게 되면 자동으로 재생을 재개합니다.</value>
+  </data>
 </root>

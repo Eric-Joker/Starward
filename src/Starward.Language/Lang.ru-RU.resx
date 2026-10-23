@@ -3132,4 +3132,7 @@
   <data name="AdvancedSetting_ItIsAlreadyAnInstalledVersionOrRunningOnARemovableStorageDeviceSoNoConversionIsNeeded" xml:space="preserve">
     <value>Это уже установленная версия или программа запущена со съёмного носителя, поэтому преобразование не требуется.</value>
   </data>
+  <data name="AppBackground_AudioOutputUnavailableVideoPaused" xml:space="preserve">
+    <value>Устройство вывода звука недоступно, поэтому видеофон приостановлен и показано статичное изображение. Воспроизведение возобновится автоматически, когда устройство снова станет доступно.</value>
+  </data>
 </root>
