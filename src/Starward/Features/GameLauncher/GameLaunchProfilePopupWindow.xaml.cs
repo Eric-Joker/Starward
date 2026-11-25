@@ -3,6 +3,7 @@ using Microsoft.UI.Windowing;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Input;
 using Starward.Core;
+using Starward.Core.HoYoPlay;
 using Starward.Features;
 using Starward.Helpers;
 using System;
@@ -129,20 +130,20 @@ public sealed partial class GameLaunchProfilePopupWindow : WindowBase
 
 
     /// <summary>
-    /// 把某个区服的预设列表摆到托盘菜单旁边并显示。
+    /// 把某个游戏的预设列表摆到托盘菜单旁边并显示。
     /// </summary>
-    /// <param name="gameBiz">显示哪个区服的预设。</param>
+    /// <param name="gameId">显示哪个游戏的预设。</param>
     /// <param name="activeProfileId">当前预设的内部名，列表里那一行会高亮。</param>
     /// <param name="rowRect">被悬停那一行在屏幕上的矩形（物理像素）。</param>
     /// <param name="menuRect">托盘菜单窗口在屏幕上的矩形（物理像素）：宽度用它，列表摆在它左边。</param>
-    public void ShowAt(GameBiz gameBiz, string? activeProfileId, RectInt32 rowRect, RectInt32 menuRect)
+    public void ShowAt(GameId gameId, string? activeProfileId, RectInt32 rowRect, RectInt32 menuRect)
     {
         try
         {
             _pointerOnPanel = false;
             _wasActive = false;
             LaunchProfileFlyout.Mode = GameLaunchProfileFlyout.DisplayMode.Panel;
-            LaunchProfileFlyout.Refresh(gameBiz, activeProfileId);
+            LaunchProfileFlyout.Refresh(gameId, activeProfileId);
             double scale = UIScale;
             // 宽度跟托盘菜单一致（面板被拉满，文字超长时由列表自己省略）。
             int width = Math.Max(1, menuRect.Width);
@@ -177,7 +178,7 @@ public sealed partial class GameLaunchProfilePopupWindow : WindowBase
         }
         catch (Exception ex)
         {
-            _logger.LogError(ex, "Show launch profile popup ({biz})", gameBiz);
+            _logger.LogError(ex, "Show launch profile popup ({GameId})", gameId);
         }
     }
 
