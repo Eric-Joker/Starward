@@ -23,6 +23,16 @@ public class UpdateService : DownloadService
 
         ReleaseManifest = await GetReleaseManifestAsync(oldVersion, newVersion, preview, cancellation).ConfigureAwait(false);
 
+#if OFFLINE_INSTALLER
+        // 发布里没有文件清单（比如没有上传 manifest 资产）时，用安装包内嵌的完整包覆盖安装，效果与手动运行安装器一致。
+        if (ReleaseManifest is null)
+        {
+            OldVersion = oldVersion ?? string.Empty;
+            await InstallFullPackageAsync(installFolder, cancellation).ConfigureAwait(false);
+            return;
+        }
+#endif
+
         OldVersion = oldVersion ?? string.Empty;
         NewVersion = ReleaseManifest.Version;
 
@@ -67,6 +77,30 @@ public class UpdateService : DownloadService
     }
 
 
+
+
+#if OFFLINE_INSTALLER
+    /// <summary>
+    /// 用安装包内嵌的完整包覆盖安装。发布里没有文件清单时走这条路，和手动运行安装器一样。
+    /// </summary>
+    private async Task InstallFullPackageAsync(string installFolder, CancellationToken cancellation)
+    {
+        using Stream? stream = typeof(InstallService).Assembly.GetManifestResourceStream("Starward.Setup.Assets.Starward.7z");
+        if (stream is null)
+        {
+            throw new NotSupportedException("The release has no file manifest, and this setup package contains no files to install.");
+        }
+        var installService = new InstallService();
+        await installService.PrepareManifestAsync(cancellation).ConfigureAwait(false);
+        NewVersion = installService.AppVersion;
+        await installService.ExtractAsync(installFolder, null!, cancellation).ConfigureAwait(false);
+        string updateFolder = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), @"Starward\update");
+        if (Directory.Exists(updateFolder))
+        {
+            Directory.Delete(updateFolder, true);
+        }
+    }
+#endif
 
 
     private async Task<ReleaseManifest> GetReleaseManifestAsync(string? oldVersion, string? newVersion, bool preview, CancellationToken cancellation = default)
