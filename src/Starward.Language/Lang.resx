@@ -3568,4 +3568,10 @@ After retrieving the data, you can save it to the database in any language or ex
   <data name="ShiyuDefensePage_RankFetchTime" xml:space="preserve">
     <value>Rank data fetched at {0}</value>
   </data>
+  <data name="DeadlyAssaultPage_HardMode" xml:space="preserve">
+    <value>Desperate</value>
+  </data>
+  <data name="DeadlyAssaultPage_NormalMode" xml:space="preserve">
+    <value>Normal</value>
+  </data>
 </root>
