@@ -1,4 +1,4 @@
-﻿using Aprillz.MewUI;
+using Aprillz.MewUI;
 using Aprillz.MewUI.Controls;
 #if OFFLINE_INSTALLER
 using SharpCompress.Common;
@@ -498,7 +498,7 @@ public class InstallWindow : WindowBase
     {
         Process.Start(new ProcessStartInfo
         {
-            FileName = "https://github.com/Scighost/Starward/blob/main/docs/Privacy.md",
+            FileName = "https://github.com/Eric-Joker/Starward/blob/main/docs/Privacy.md",
             UseShellExecute = true,
         });
     }
