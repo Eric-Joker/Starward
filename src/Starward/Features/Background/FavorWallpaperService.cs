@@ -1,7 +1,9 @@
-using Microsoft.Extensions.Logging;
+﻿using Microsoft.Extensions.Logging;
 using Starward.Core;
 using Starward.Core.Blackboard;
+using Starward.Core.HoYoPlay;
 using Starward.Features.Database;
+using Starward.Features.GameLauncher;
 using System;
 using System.Collections.Concurrent;
 using System.Collections.Generic;
@@ -364,10 +366,11 @@ internal partial class FavorWallpaperService
     /// <summary>
     /// 随机模式候选池：好感与满影画互不混用，只取「当前背景所属类别」中已下载的壁纸。
     /// </summary>
-    /// <param name="gameBiz">游戏业务线。</param>
+    /// <param name="gameId">游戏。</param>
     /// <returns>该类别的候选壁纸；该类别未开随机模式时为空。</returns>
-    public List<FavorWallpaperRecord> GetShufflePool(GameBiz gameBiz)
+    public List<FavorWallpaperRecord> GetShufflePool(GameId gameId)
     {
+        GameBiz gameBiz = gameId.GameBiz;
         bool favorShuffle = AppConfig.GetFavorWallpaperShuffle(gameBiz);
         bool mindscapeShuffle = AppConfig.GetMindscapeWallpaperShuffle(gameBiz);
         if (!favorShuffle && !mindscapeShuffle)
@@ -375,7 +378,7 @@ internal partial class FavorWallpaperService
             // 快路径：两个开关都没开时不去读缓存 JSON。
             return [];
         }
-        bool mindscape = GetShuffleCategory(gameBiz);
+        bool mindscape = GetShuffleCategory(gameId);
         if (mindscape ? !mindscapeShuffle : !favorShuffle)
         {
             // 当前背景属于另一类，而那一类没开随机——不跨类别换图。
@@ -389,11 +392,11 @@ internal partial class FavorWallpaperService
     /// 判断随机应当落在哪一类：以当前自定义背景所属类别为准；
     /// 背景不是这两类壁纸（用户自备图片、尚未设置等）时，取对话框上次所处的模式。
     /// </summary>
-    /// <param name="gameBiz">游戏业务线。</param>
+    /// <param name="gameId">游戏。</param>
     /// <returns>true 为满影画静态壁纸，false 为好感动态壁纸。</returns>
-    private bool GetShuffleCategory(GameBiz gameBiz)
+    private bool GetShuffleCategory(GameId gameId)
     {
-        string? current = AppConfig.GetCustomBg(gameBiz);
+        string? current = GameLaunchProfileStore.GetCurrentCustomBackground(gameId);
         if (!string.IsNullOrWhiteSpace(current))
         {
             if (ContainsCacheFile(GetCachedWallpapers(mindscape: false), current))
@@ -405,7 +408,7 @@ internal partial class FavorWallpaperService
                 return true;
             }
         }
-        return AppConfig.GetFavorWallpaperMindscapeMode(gameBiz);
+        return AppConfig.GetFavorWallpaperMindscapeMode(gameId.GameBiz);
     }
 
 
@@ -421,11 +424,11 @@ internal partial class FavorWallpaperService
     /// <summary>
     /// 从候选池里随机挑一张已下载的壁纸设为当前自定义背景。不联网、不下载。
     /// </summary>
-    /// <param name="gameBiz">游戏业务线。</param>
+    /// <param name="gameId">游戏。</param>
     /// <returns>选中的背景文件名；候选不足（无已下载壁纸，或只有当前这一张）时为 null。</returns>
-    public string? ApplyRandomWallpaper(GameBiz gameBiz)
+    public string? ApplyRandomWallpaper(GameId gameId)
     {
-        List<string> names = GetShufflePool(gameBiz)
+        List<string> names = GetShufflePool(gameId)
             .Select(GetCacheFileName)
             .Distinct(StringComparer.OrdinalIgnoreCase)
             .ToList();
@@ -434,7 +437,7 @@ internal partial class FavorWallpaperService
             return null;
         }
         // 多于一张时排除当前这张，避免「随机」之后画面没变。
-        string? current = AppConfig.GetCustomBg(gameBiz);
+        string? current = GameLaunchProfileStore.GetCurrentCustomBackground(gameId);
         List<string> candidates = names.Count > 1
             ? names.Where(x => !string.Equals(x, current, StringComparison.OrdinalIgnoreCase)).ToList()
             : names;
@@ -443,12 +446,9 @@ internal partial class FavorWallpaperService
             return null;
         }
         string picked = candidates[Random.Shared.Next(candidates.Count)];
-        // 与 SetAsCustomBackgroundAsync 同样三连：bg_ 不跟着改的话，
-        // GetSuggestedGameBackgroundAsync 会认为自定义背景已过期而回落到官方背景。
-        AppConfig.SetCustomBg(gameBiz, picked);
-        AppConfig.SetEnableCustomBg(gameBiz, true);
-        AppConfig.SetBg(gameBiz, picked);
-        _logger.LogInformation("Random wallpaper {Name} applied for {GameBiz}", picked, gameBiz);
+        // 和 SetAsCustomBackgroundAsync 一样写进当前预设。
+        GameLaunchProfileStore.SetCurrentCustomBackground(gameId, picked);
+        _logger.LogInformation("Random wallpaper {Name} applied for {GameBiz}", picked, gameId.GameBiz);
         return picked;
     }
 
@@ -457,27 +457,27 @@ internal partial class FavorWallpaperService
     /// 随机模式下换一张壁纸，换出的与当前背景同类（好感 / 满影画）。调用点即「重新看到背景」的时机：
     /// 软件启动、切换游戏。未开启随机模式、非绝区零、已切回官方背景时原样返回，不产生任何副作用。
     /// </summary>
-    /// <param name="gameBiz">游戏业务线。</param>
+    /// <param name="gameId">游戏。</param>
     /// <returns>是否真的换了背景。</returns>
-    public bool TryShuffleWallpaper(GameBiz gameBiz)
+    public bool TryShuffleWallpaper(GameId gameId)
     {
         try
         {
-            if (!IsSupported(gameBiz))
+            if (!IsSupported(gameId.GameBiz))
             {
                 return false;
             }
             // 用户已经切回官方背景，不越俎代庖把自定义背景重新打开。
-            if (!AppConfig.GetEnableCustomBg(gameBiz))
+            if (!GameLaunchProfileStore.GetCurrentEnableCustomBackground(gameId))
             {
                 return false;
             }
-            return ApplyRandomWallpaper(gameBiz) is not null;
+            return ApplyRandomWallpaper(gameId) is not null;
         }
         catch (Exception ex)
         {
             // 随机失败不能影响背景初始化。
-            _logger.LogWarning(ex, "Shuffle wallpaper failed for {GameBiz}", gameBiz);
+            _logger.LogWarning(ex, "Shuffle wallpaper failed for {GameBiz}", gameId.GameBiz);
             return false;
         }
     }
@@ -582,12 +582,10 @@ internal partial class FavorWallpaperService
     /// <summary>
     /// 下载并设为当前游戏的自定义背景（动态视频或满影画静态图）。
     /// </summary>
-    public async Task SetAsCustomBackgroundAsync(GameBiz gameBiz, FavorWallpaperRecord item, IProgress<double>? progress = null, CancellationToken cancellationToken = default)
+    public async Task SetAsCustomBackgroundAsync(GameId gameId, FavorWallpaperRecord item, IProgress<double>? progress = null, CancellationToken cancellationToken = default)
     {
         string name = await DownloadToBgFolderAsync(item, progress, cancellationToken).ConfigureAwait(false);
-        AppConfig.SetCustomBg(gameBiz, name);
-        AppConfig.SetEnableCustomBg(gameBiz, true);
-        AppConfig.SetBg(gameBiz, name);
+        GameLaunchProfileStore.SetCurrentCustomBackground(gameId, name);
     }
 
 

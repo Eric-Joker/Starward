@@ -45,6 +45,38 @@ public class BackgroundService
     /// <param name="gameId"></param>
     /// <param name="path"></param>
     /// <returns></returns>
+    /// <summary>
+    /// 当前预设的自定义背景文件名；预设存储不可用或没记过时返回 null（调用方回退旧键）。
+    /// </summary>
+    private static string? GetProfileCustomBgName(GameId gameId)
+    {
+        try
+        {
+            return Starward.Features.GameLauncher.GameLaunchProfileStore.GetCurrentProfile(gameId).CustomBg;
+        }
+        catch
+        {
+            return null;
+        }
+    }
+
+
+    /// <summary>
+    /// 当前预设正在使用的背景文件名；预设存储不可用或没记过时返回 null（调用方回退旧键）。
+    /// </summary>
+    private static string? GetProfileBgName(GameId gameId)
+    {
+        try
+        {
+            return Starward.Features.GameLauncher.GameLaunchProfileStore.GetCurrentProfile(gameId).Bg;
+        }
+        catch
+        {
+            return null;
+        }
+    }
+
+
     public static bool TryGetCustomBgFilePath(GameId gameId, [NotNullWhen(true)] out string? path)
     {
         path = null;
@@ -52,7 +84,9 @@ public class BackgroundService
         {
             return false;
         }
-        path = Path.Join(AppConfig.UserDataFolder, "bg", AppConfig.GetCustomBg(gameId));
+        // 自定义背景属于启动预设：先读当前预设，没记过时回退到上游按 GameId 记的旧键
+        string? name = GetProfileCustomBgName(gameId);
+        path = Path.Join(AppConfig.UserDataFolder, "bg", name);
         return File.Exists(path);
     }
 
@@ -79,7 +113,8 @@ public class BackgroundService
     /// <returns></returns>
     public static string? GetLastAppBackgroundFile(GameId gameId)
     {
-        string? name = AppConfig.GetBg(gameId);
+        // 当前背景属于启动预设：先读当前预设，没记过时回退到上游按 GameId 记的旧键
+        string? name = GetProfileBgName(gameId) ?? AppConfig.GetBg(gameId);
         if (string.IsNullOrWhiteSpace(name))
         {
             return null;
@@ -121,19 +156,12 @@ public class BackgroundService
     /// <returns></returns>
     public async Task<(List<GameBackgroundModel> List, GameBackgroundModel? Selected)> GetGameBackgroundsAsync(GameId gameId, CancellationToken cancellationToken = default)
     {
-        GameBackgroundInfo? backgroundInfo = await _hoYoPlayService.GetGameBackgroundInfoAsync(gameId, cancellationToken);
-        List<GameBackground> backgrounds = backgroundInfo?.Backgrounds?.ToList() ?? [];
-        if (await _hoYoPlayService.GetGameInfoAsync(gameId, cancellationToken) is GameInfo gameInfo)
+        List<GameBackground> backgrounds = await GetGameBackgroundsCoreAsync(gameId, cancellationToken);
+        // 自己添加的渠道可能没有任何背景数据（测试服接口里 backgrounds 是空的），用同区服官方渠道的背景兜底，
+        // 否则首页连默认壁纸都没有。自己添加的渠道和官方渠道共用一个 biz，标准 GameId 就是官方那个。
+        if (backgrounds.Count is 0 && GameId.FromGameBiz(gameId.GameBiz) is GameId officialGameId && officialGameId != gameId)
         {
-            backgrounds.Add(new GameBackground
-            {
-                Id = gameInfo.Id,
-                Background = new GameImage { Url = gameInfo.Display.Background?.Url! },
-                Icon = new(),
-                Video = new(),
-                Theme = new(),
-                Type = GameBackground.BACKGROUND_TYPE_UNSPECIFIED,
-            });
+            backgrounds = await GetGameBackgroundsCoreAsync(officialGameId, cancellationToken);
         }
         List<GameBackgroundModel> models = backgrounds.Select(x => new GameBackgroundModel(x)).ToList();
         if (models.Count is 0)
@@ -184,6 +212,35 @@ public class BackgroundService
         {
             return (models, models.FirstOrDefault());
         }
+    }
+
+
+
+
+    /// <summary>
+    /// 某个渠道给出的背景列表：接口返回的官方背景，加上游戏自带的默认背景（<see cref="GameInfo.Display"/> 里那张）。
+    /// </summary>
+    /// <param name="gameId">游戏。</param>
+    /// <param name="cancellationToken">取消令牌。</param>
+    /// <returns>可用的背景列表，可能为空。</returns>
+    private async Task<List<GameBackground>> GetGameBackgroundsCoreAsync(GameId gameId, CancellationToken cancellationToken)
+    {
+        GameBackgroundInfo? backgroundInfo = await _hoYoPlayService.GetGameBackgroundInfoAsync(gameId, cancellationToken);
+        List<GameBackground> backgrounds = backgroundInfo?.Backgrounds?.ToList() ?? [];
+        if (await _hoYoPlayService.GetGameInfoAsync(gameId, cancellationToken) is GameInfo gameInfo
+            && !string.IsNullOrWhiteSpace(gameInfo.Display.Background?.Url))
+        {
+            backgrounds.Add(new GameBackground
+            {
+                Id = gameInfo.Id,
+                Background = new GameImage { Url = gameInfo.Display.Background.Url },
+                Icon = new(),
+                Video = new(),
+                Theme = new(),
+                Type = GameBackground.BACKGROUND_TYPE_UNSPECIFIED,
+            });
+        }
+        return backgrounds;
     }
 
 

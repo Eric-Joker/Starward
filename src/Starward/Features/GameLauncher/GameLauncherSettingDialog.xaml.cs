@@ -1,4 +1,4 @@
-﻿using CommunityToolkit.Mvvm.Input;
+using CommunityToolkit.Mvvm.Input;
 using CommunityToolkit.Mvvm.Messaging;
 using Microsoft.Extensions.Logging;
 using Microsoft.Graphics.Display;
@@ -119,17 +119,25 @@ public sealed partial class GameLauncherSettingDialog : ContentDialogBase
         await InitializeBasicInfoAsync();
         InitializeStartArgument();
         InitializeCustomBg();
+        InitializeBannerAndPost();
         await InitializeGraphicsSettingAsync();
         await InitializeResourceManageAsync();
         if (CurrentGameBiz.Game is GameBiz.hyg)
         {
             StackPanel_FreeClipCursor.Visibility = Visibility.Visible;
         }
+        // 对话框还开着的时候预设被改了或换人了，顶部那行预设名和预设级设置也要跟着变。
+        WeakReferenceMessenger.Default.Register<GameLaunchProfileChangedMessage>(this, OnGameLaunchProfileChanged);
+        // 安装目录也属于预设：换预设（可能是另一份包体）、定位游戏、包体被删掉之后，
+        // 基本信息页的安装位置 / 游戏大小 / 卸载和修复都要按新包体重新读一遍。
+        WeakReferenceMessenger.Default.Register<GameInstallPathChangedMessage>(this, OnGameInstallPathChanged);
+
     }
 
 
     protected override void OnUnloaded()
     {
+        WeakReferenceMessenger.Default.UnregisterAll(this);
         FlipView_Settings.Items.Clear();
         UnloadGraphicsSetting();
     }
@@ -157,7 +165,7 @@ public sealed partial class GameLauncherSettingDialog : ContentDialogBase
     public bool UninstallAndRepairEnabled { get; set => SetProperty(ref field, value); }
 
     /// <summary>
-    /// 是否启用公告
+    /// 是否显示游戏公告。属于当前预设：同一个区服的不同预设可以各自决定要不要公告栏。
     /// </summary>
     public bool EnableBannerAndPost
     {
@@ -166,11 +174,25 @@ public sealed partial class GameLauncherSettingDialog : ContentDialogBase
         {
             if (SetProperty(ref field, value))
             {
-                AppConfig.EnableBannerAndPost = value;
+                CurrentLaunchProfile.EnableBannerAndPost = value;
+                GameLaunchProfileStore.Save(CurrentGameId);
                 WeakReferenceMessenger.Default.Send(new GameAnnouncementSettingChangedMessage());
             }
         }
-    } = AppConfig.EnableBannerAndPost;
+    }
+
+
+    /// <summary>
+    /// 取当前预设的"是否显示游戏公告"。预设里还没记过这一项时跟随全局开关（默认开启）。
+    /// </summary>
+    private void InitializeBannerAndPost()
+    {
+        try
+        {
+            EnableBannerAndPost = AppConfig.GetEnableBannerAndPost(CurrentGameId);
+        }
+        catch { }
+    }
 
     /// <summary>
     /// 是否启用游戏公告红点
@@ -466,7 +488,27 @@ public sealed partial class GameLauncherSettingDialog : ContentDialogBase
 
 
     /// <summary>
-    /// 命令行启动参数
+    /// 当前区服选中的启动预设。启动参数、DX12、自定义启动程序、自定义背景都改这个预设。
+    /// </summary>
+    private GameLaunchProfile CurrentLaunchProfile => GameLaunchProfileStore.GetCurrentProfile(CurrentGameId);
+
+
+    /// <summary>
+    /// 当前预设名，显示在启动参数页顶部，说明这些设置改的是哪个预设。
+    /// 用带通知的属性而不是只读计算属性，否则换预设后这一行不会重新取值。
+    /// 该区服只有一个预设时为 <see langword="null"/>，顶部整行隐藏，见 <see cref="IsLaunchProfileNameVisible"/>。
+    /// </summary>
+    public string? CurrentLaunchProfileName { get; set => SetProperty(ref field, value); }
+
+
+    /// <summary>
+    /// 只有该区服不止一个预设时才显示顶部那行预设名：只有一个预设时它没有区分作用，只会多占一行。
+    /// </summary>
+    public bool IsLaunchProfileNameVisible { get; set => SetProperty(ref field, value); }
+
+
+    /// <summary>
+    /// 命令行启动参数。属于当前预设，允许为空（不附加任何启动参数）。
     /// </summary>
     public string? StartGameArgument
     {
@@ -474,7 +516,8 @@ public sealed partial class GameLauncherSettingDialog : ContentDialogBase
         {
             if (SetProperty(ref field, value))
             {
-                AppConfig.SetStartArgument(CurrentGameId, value);
+                CurrentLaunchProfile.Argument = value;
+                GameLaunchProfileStore.Save(CurrentGameId);
             }
         }
     }
@@ -494,7 +537,7 @@ public sealed partial class GameLauncherSettingDialog : ContentDialogBase
     } = Math.Clamp((int)AppConfig.StartGameAction, 0, 2);
 
     /// <summary>
-    /// 是否启用第三方工具
+    /// 是否启用第三方工具（自定义启动程序）。属于当前预设。
     /// </summary>
     public bool EnableThirdPartyTool
     {
@@ -502,7 +545,8 @@ public sealed partial class GameLauncherSettingDialog : ContentDialogBase
         {
             if (SetProperty(ref field, value))
             {
-                AppConfig.SetEnableThirdPartyTool(CurrentGameId, value);
+                CurrentLaunchProfile.EnableThirdPartyTool = value;
+                GameLaunchProfileStore.Save(CurrentGameId);
             }
         }
     }
@@ -539,9 +583,53 @@ public sealed partial class GameLauncherSettingDialog : ContentDialogBase
 
     private void InitializeStartArgument()
     {
-        StartGameArgument = AppConfig.GetStartArgument(CurrentGameId);
-        EnableThirdPartyTool = AppConfig.GetEnableThirdPartyTool(CurrentGameId);
+        GameLaunchProfile profile = CurrentLaunchProfile;
+        StartGameArgument = profile.Argument;
+        EnableThirdPartyTool = profile.EnableThirdPartyTool;
+        // 自定义启动程序的路径读的是当前预设的值，见 GameLauncherService.GetThirdPartyToolPath
         ThirdPartyToolPath = GameLauncherService.GetThirdPartyToolPath(CurrentGameId);
+        // 当前预设可能已经换人了，顶部那行预设名要跟着当前预设重新取值。
+        // 只有一个预设时它没有区分作用，整行隐藏。
+        IsLaunchProfileNameVisible = GameLaunchProfileStore.GetProfiles(CurrentGameId).Count > 1;
+        CurrentLaunchProfileName = IsLaunchProfileNameVisible ? profile.DisplayName : null;
+    }
+
+
+    /// <summary>
+    /// 预设被改名 / 新增 / 删除 / 排序，或者当前预设被换掉之后刷新：
+    /// 顶部那行预设名、命令行参数、第三方工具、自定义背景、显示游戏公告都跟着当前预设走。
+    /// 和 <see cref="GameLauncherPage.OnGameLaunchProfileChanged"/> 同一个消息、同一种刷新方式。
+    /// </summary>
+    private void OnGameLaunchProfileChanged(object _, GameLaunchProfileChangedMessage message)
+    {
+        try
+        {
+            InitializeStartArgument();
+            InitializeCustomBg();
+            InitializeBannerAndPost();
+        }
+        catch { }
+    }
+
+
+    /// <summary>
+    /// 当前预设换了包体之后刷新基本信息页：安装位置、游戏大小、能不能卸载和修复。
+    /// <para>
+    /// 先和页面上已经显示的位置比一下：对话框自己发起的定位 / 删除路径 / 卸载都已经刷新过了，
+    /// 这里再走一遍会白白把几十 GB 的目录大小重算一次。
+    /// </para>
+    /// </summary>
+    private async void OnGameInstallPathChanged(object _, GameInstallPathChangedMessage message)
+    {
+        try
+        {
+            if (string.Equals(GameLauncherService.GetGameInstallPath(CurrentGameId), InstallPath, StringComparison.Ordinal))
+            {
+                return;
+            }
+            await InitializeBasicInfoAsync();
+        }
+        catch { }
     }
 
 
@@ -624,7 +712,8 @@ public sealed partial class GameLauncherSettingDialog : ContentDialogBase
     {
         try
         {
-            CustomBg = AppConfig.GetCustomBg(CurrentGameId);
+            GameLaunchProfile profile = CurrentLaunchProfile;
+            CustomBg = profile.CustomBg ?? AppConfig.GetCustomBg(CurrentGameId);
         }
         catch { }
     }
@@ -646,6 +735,9 @@ public sealed partial class GameLauncherSettingDialog : ContentDialogBase
                 return;
             }
             CustomBg = name;
+            // 自定义背景属于启动预设：写进当前预设，切换预设时背景跟着换
+            CurrentLaunchProfile.CustomBg = name;
+            GameLaunchProfileStore.Save(CurrentGameId);
             AppConfig.SetCustomBg(CurrentGameId, name);
             await AppBackground.Current.UpdateBackgroundAsync();
         }
@@ -688,6 +780,8 @@ public sealed partial class GameLauncherSettingDialog : ContentDialogBase
     private void DeleteCustomBg()
     {
         CustomBg = null;
+        CurrentLaunchProfile.CustomBg = null;
+        GameLaunchProfileStore.Save(CurrentGameId);
         AppConfig.SetCustomBg(CurrentGameId, null);
         _ = AppBackground.Current.UpdateBackgroundAsync();
     }
@@ -775,7 +869,7 @@ public sealed partial class GameLauncherSettingDialog : ContentDialogBase
                 {
                     ComboBox_DXRenderMode.Visibility = Visibility.Visible;
                     NavigationViewItem_GraphicsSetting.Visibility = Visibility.Visible;
-                    ComboBox_DXRenderMode.SelectedIndex = AppConfig.GetEnableDX12(CurrentGameId) switch
+                    ComboBox_DXRenderMode.SelectedIndex = CurrentLaunchProfile.EnableDX12 switch
                     {
                         null => 0,
                         false => 1,
@@ -863,12 +957,14 @@ public sealed partial class GameLauncherSettingDialog : ContentDialogBase
 
     private void ComboBox_DXRenderMode_SelectionChanged(object sender, SelectionChangedEventArgs e)
     {
-        AppConfig.SetEnableDX12(CurrentGameId, ComboBox_DXRenderMode.SelectedIndex switch
+        // DX12 属于启动预设：null 表示跟随游戏本身的默认渲染模式
+        CurrentLaunchProfile.EnableDX12 = ComboBox_DXRenderMode.SelectedIndex switch
         {
             1 => false,
             2 => true,
             _ => null,
-        });
+        };
+        GameLaunchProfileStore.Save(CurrentGameId);
     }
 
 

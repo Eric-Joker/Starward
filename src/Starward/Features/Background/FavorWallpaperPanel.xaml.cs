@@ -1,10 +1,11 @@
-using CommunityToolkit.Mvvm.ComponentModel;
+﻿using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Messaging;
 using Microsoft.Extensions.Logging;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
 using Starward.Core;
 using Starward.Core.HoYoPlay;
+using Starward.Features.GameLauncher;
 using Starward.Helpers;
 using Starward.Language;
 using System;
@@ -214,8 +215,13 @@ public sealed partial class FavorWallpaperPanel : UserControl
     /// </summary>
     private List<FavorWallpaperView> BuildViews(IReadOnlyList<FavorWallpaperRecord> records)
     {
-        string? currentBg = AppConfig.GetCustomBg(CurrentGameBiz);
-        bool enabled = AppConfig.GetEnableCustomBg(CurrentGameBiz);
+        string? currentBg = null;
+        bool enabled = false;
+        if (CurrentGameId is GameId gameId)
+        {
+            currentBg = GameLaunchProfileStore.GetCurrentCustomBackground(gameId);
+            enabled = GameLaunchProfileStore.GetCurrentEnableCustomBackground(gameId);
+        }
         var views = new List<FavorWallpaperView>(records.Count);
         foreach (FavorWallpaperRecord record in records)
         {
@@ -324,18 +330,18 @@ public sealed partial class FavorWallpaperPanel : UserControl
     /// </summary>
     public async Task DeleteAsync(FavorWallpaperView view)
     {
-        if (view.IsDownloading)
+        if (view.IsDownloading || CurrentGameId is not GameId gameId)
         {
             return;
         }
         try
         {
             string fileName = FavorWallpaperService.GetCacheFileName(view.Record);
-            string? currentBg = AppConfig.GetCustomBg(CurrentGameBiz);
+            string? currentBg = GameLaunchProfileStore.GetCurrentCustomBackground(gameId);
             bool inUse = view.IsInUse || string.Equals(currentBg, fileName, StringComparison.OrdinalIgnoreCase);
             if (inUse)
             {
-                AppConfig.SetCustomBg(CurrentGameBiz, null);
+                GameLaunchProfileStore.SetCurrentCustomBackground(gameId, null);
                 WeakReferenceMessenger.Default.Send(new BackgroundChangedMessage());
                 await Task.Delay(200);
             }
@@ -357,7 +363,7 @@ public sealed partial class FavorWallpaperPanel : UserControl
     /// </summary>
     public async Task UseAsBackgroundAsync(FavorWallpaperView view)
     {
-        if (view.IsDownloading)
+        if (view.IsDownloading || CurrentGameId is not GameId gameId)
         {
             return;
         }
@@ -366,7 +372,7 @@ public sealed partial class FavorWallpaperPanel : UserControl
             view.IsDownloading = true;
             view.DownloadProgress = 0;
             var progress = new Progress<double>(p => view.DownloadProgress = p);
-            await _service.SetAsCustomBackgroundAsync(CurrentGameBiz, view.Record, progress);
+            await _service.SetAsCustomBackgroundAsync(gameId, view.Record, progress);
             view.IsDownloaded = true;
             RefreshInUseState();
             WeakReferenceMessenger.Default.Send(new BackgroundChangedMessage());
@@ -393,8 +399,13 @@ public sealed partial class FavorWallpaperPanel : UserControl
 
     private void RefreshInUseState()
     {
-        string? currentBg = AppConfig.GetCustomBg(CurrentGameBiz);
-        bool enabled = AppConfig.GetEnableCustomBg(CurrentGameBiz);
+        string? currentBg = null;
+        bool enabled = false;
+        if (CurrentGameId is GameId gameId)
+        {
+            currentBg = GameLaunchProfileStore.GetCurrentCustomBackground(gameId);
+            enabled = GameLaunchProfileStore.GetCurrentEnableCustomBackground(gameId);
+        }
         foreach (FavorWallpaperView item in Items)
         {
             string fileName = FavorWallpaperService.GetCacheFileName(item.Record);

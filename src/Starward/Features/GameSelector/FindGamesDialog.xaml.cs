@@ -5,6 +5,7 @@ using Microsoft.Extensions.Logging;
 using Microsoft.UI.Xaml;
 using Microsoft.Win32;
 using Starward.Core.HoYoPlay;
+using Starward.Features.GameLauncher;
 using Starward.GameInstall;
 using Starward.GameInstall.Model;
 using Starward.GameInstall.Service;
@@ -423,7 +424,9 @@ public sealed partial class FindGamesDialog : ContentDialogBase
             foreach (FindGameModel? item in FindGames.Where(x => x.IsSelected))
             {
                 string path = item.Paths[item.SelectIndex].InstallPath;
-                GameEntryService.SetInstallPath(item.GameInfo, item.LauncherConfig.Id, path, false);
+                // 安装目录属于启动预设：当前预设已经有自己的包体时，扫到的目录写到当前预设上，
+                // 否则写到游戏本身（默认预设）的目录里。
+                GameLauncherService.SetGameInstallPath(item.GameInfo, item.LauncherConfig.Id, path, false);
                 WeakReferenceMessenger.Default.Send(new PinGameIconMessage(item.GameInfo, item.LauncherConfig, true));
             }
             GameInstallPathChanged = true;

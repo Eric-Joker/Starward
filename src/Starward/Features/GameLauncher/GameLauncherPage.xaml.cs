@@ -65,6 +65,7 @@ public sealed partial class GameLauncherPage : PageBase
         WeakReferenceMessenger.Default.Register<MainWindowStateChangedMessage>(this, OnMainWindowStateChanged);
         WeakReferenceMessenger.Default.Register<RemovableStorageDeviceChangedMessage>(this, OnRemovableStorageDeviceChanged);
         WeakReferenceMessenger.Default.Register<GameInstallTaskStartedMessage>(this, OnGameInstallTaskStarted);
+        WeakReferenceMessenger.Default.Register<GameLaunchProfileChangedMessage>(this, OnGameLaunchProfileChanged);
     }
 
 
@@ -85,12 +86,86 @@ public sealed partial class GameLauncherPage : PageBase
         {
             Button_CloudGame.Visibility = Visibility.Visible;
         }
+        InitializeLaunchProfile();
     }
+
+
+
+    #region 启动预设
+
+
+    /// <summary>
+    /// 当前区服选中的启动预设。启动参数、DX12、自动登录、自定义背景都跟着它走。
+    /// </summary>
+    private GameLaunchProfile CurrentLaunchProfile => GameLaunchProfileStore.GetCurrentProfile(CurrentGameId);
+
+
+    /// <summary>
+    /// 当前预设的显示名称。显示为「开始游戏」主文案右下角的那行灰色小字，区服只有一个预设时为 null。
+    /// </summary>
+    public string? CurrentLaunchProfileName { get; set => SetProperty(ref field, value); }
+
+
+    /// <summary>
+    /// 只有该区服不止一个预设时才显示当前预设名。
+    /// </summary>
+    public bool IsLaunchProfileNameVisible { get; set => SetProperty(ref field, value); }
+
+
+    private void InitializeLaunchProfile()
+    {
+        try
+        {
+            var profiles = GameLaunchProfileStore.GetProfiles(CurrentGameId);
+            IsLaunchProfileNameVisible = profiles.Count > 1;
+            CurrentLaunchProfileName = profiles.Count > 1 ? CurrentLaunchProfile.DisplayName : null;
+            // 当前预设名是「开始游戏」主文案右下角那行小字的数据源，换预设 / 改名之后
+            // 即使新旧值算出一样（同名或同一个预设）也要通知一次，保证换预设必定重新取一遍。
+            if (IsLaunchProfileNameVisible)
+            {
+                OnPropertyChanged(nameof(CurrentLaunchProfileName));
+            }
+        }
+        catch (Exception ex)
+        {
+            _logger.LogError(ex, "Initialize launch profile {Biz}", CurrentGameBiz);
+        }
+    }
+
+
+    /// <summary>
+    /// 预设被改名 / 新增 / 删除 / 排序，或者当前预设被换掉之后刷新：
+    /// 右下角的预设名、DX12 这类跟着预设走的开关都要重新读一遍。
+    /// <para>
+    /// 账号绑定（<see cref="GameLaunchProfile.AccountKey"/>）的运行时换号逻辑由通行证模块后续接入，
+    /// 本分支只保留数据字段，不在这里切号。
+    /// </para>
+    /// </summary>
+    private void OnGameLaunchProfileChanged(object _, GameLaunchProfileChangedMessage message)
+    {
+        try
+        {
+            InitializeLaunchProfile();
+            // 当前预设的 DX12 设置可能和页面上显示的不一致了，重新读一遍
+            if (DXConfig is not null)
+            {
+                _enableDX12 = CurrentLaunchProfile.EnableDX12 ?? DXConfig.UseDX12ByDefault;
+                OnPropertyChanged(nameof(EnableDX12));
+            }
+            // 新预设里显式设置过 DX12 时，即使这张显卡不支持切换也要把选项露出来
+            IsDX12OptionAvailable = IsDX12OptionAvailable || CurrentLaunchProfile.EnableDX12.HasValue;
+        }
+        catch { }
+    }
+
+
+    #endregion
 
 
 
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(InstalledLocateGameEnabled))]
+    [NotifyPropertyChangedFor(nameof(IsDX12OptionVisible))]
     public partial GameState GameState { get; set; }
 
 
@@ -231,9 +306,16 @@ public sealed partial class GameLauncherPage : PageBase
 
 
     /// <summary>
-    /// 是否显示 DX12 选项
+    /// 当前显卡可切换 DX12，或者用户已经在当前预设里勾选过。启动时先按本地记录显示，不等接口。
     /// </summary>
-    public bool IsDX12OptionVisible { get; set => SetProperty(ref field, value); }
+    private bool IsDX12OptionAvailable { get; set => SetProperty(ref field, value); }
+
+
+    /// <summary>
+    /// 是否显示 DX12 选项。只在游戏已安装（开始 / 运行中 / 可更新）时显示，
+    /// 未安装时同一位置要显示定位游戏等提示。
+    /// </summary>
+    public bool IsDX12OptionVisible => IsDX12OptionAvailable && GameState is GameState.StartGame or GameState.GameIsRunning or GameState.UpdateGame;
 
 
     /// <summary>
@@ -252,7 +334,8 @@ public sealed partial class GameLauncherPage : PageBase
         {
             if (SetProperty(ref _enableDX12, value))
             {
-                AppConfig.SetEnableDX12(CurrentGameId, value);
+                CurrentLaunchProfile.EnableDX12 = value;
+                GameLaunchProfileStore.Save(CurrentGameId);
             }
         }
     }
@@ -286,6 +369,9 @@ public sealed partial class GameLauncherPage : PageBase
             }
             bool isGameExeExists = await _gameLauncherService.IsGameExeExistsAsync(CurrentGameId, cancellation: cancellation);
             localGameVersion = await _gameLauncherService.GetLocalGameVersionAsync(CurrentGameId, cancellation: cancellation);
+            // DX12 选项与版本无关，不等下面的版本检查：冷启动时要等好几个请求，
+            // 请求失败或需要更新 / 继续下载时选项会一直不显示
+            _ = CheckDX12ConfigAsync();
             if (isGameExeExists && localGameVersion != null)
             {
                 GameState = GameState.StartGame;
@@ -307,7 +393,6 @@ public sealed partial class GameLauncherPage : PageBase
                 IsPredownloadButtonEnabled = true;
                 IsPredownloadFinished = await _gameLauncherService.CheckPreDownloadFinishedAsync(CurrentGameId, cancellation: cancellation);
             }
-            await CheckDX12ConfigAsync(cancellation);
             if (GameState is not GameState.GameIsRunning)
             {
                 if (await _gameLauncherService.CheckPluginUpdateAsync(CurrentGameId, cancellation: cancellation))
@@ -394,20 +479,34 @@ public sealed partial class GameLauncherPage : PageBase
     /// 检查 DX12 配置
     /// </summary>
     /// <returns></returns>
-    private async Task CheckDX12ConfigAsync(CancellationToken cancellation)
+    private async Task CheckDX12ConfigAsync(CancellationToken cancellation = default)
     {
         try
         {
+            // 当前预设里显式设置过 DX12 时，即使接口暂时拿不到配置也要给用户看到这个选项
+            bool configured = CurrentLaunchProfile.EnableDX12.HasValue;
+            // 先按上次接口的结果显示，接口慢或断网时选项也不会缺席
+            IsDX12OptionAvailable = configured || AppConfig.GetDX12SwitchAvailable(CurrentGameId);
+
             var gameConfig = await _hoYoPlayService.GetGameConfigAsync(CurrentGameId, cancellation);
             if (gameConfig?.EnableDxSwitch is true)
             {
                 DXConfig = await _hoYoPlayService.GetDXConfigAsync(CurrentGameId, GPUInfoHelper.GetGPUInfos(), cancellation);
-                if (DXConfig?.EnableDXSwitch is true && !DXConfig.AutoMode)
+                // 是否可切换取决于显卡：换了不支持的显卡时要能收起；自动模式由游戏自己选，不给开关
+                bool available = DXConfig?.EnableDXSwitch is true && !DXConfig.AutoMode;
+                AppConfig.SetDX12SwitchAvailable(CurrentGameId, available);
+                IsDX12OptionAvailable = configured || available;
+                if (available)
                 {
-                    IsDX12OptionVisible = true;
-                    _enableDX12 = AppConfig.GetEnableDX12(CurrentGameId) ?? DXConfig.UseDX12ByDefault;
+                    // DX12 属于启动预设：null 表示跟随游戏本身的默认值（0.19 上游语义）
+                    _enableDX12 = CurrentLaunchProfile.EnableDX12 ?? DXConfig!.UseDX12ByDefault;
                     OnPropertyChanged(nameof(EnableDX12));
                 }
+            }
+            else
+            {
+                AppConfig.SetDX12SwitchAvailable(CurrentGameId, false);
+                IsDX12OptionAvailable = configured;
             }
         }
         catch (Exception ex)
@@ -422,9 +521,21 @@ public sealed partial class GameLauncherPage : PageBase
     /// </summary>
     private async void Hyperlink_DX12Intro_Click(Hyperlink sender, HyperlinkClickEventArgs args)
     {
-        if (DXConfig is not null)
+        try
         {
-            await new DX12IntroDialog { GameDXConfig = DXConfig, XamlRoot = this.XamlRoot }.ShowAsync();
+            // 选项可能是按本地记录显示的，此时配置还没取到或上次请求失败了，点击时再取一次
+            if (DXConfig is null)
+            {
+                await CheckDX12ConfigAsync();
+            }
+            if (DXConfig is not null)
+            {
+                await new DX12IntroDialog { GameDXConfig = DXConfig, XamlRoot = this.XamlRoot }.ShowAsync();
+            }
+        }
+        catch (Exception ex)
+        {
+            _logger.LogError(ex, "Show DX12 intro");
         }
     }
 
@@ -926,6 +1037,8 @@ public sealed partial class GameLauncherPage : PageBase
                 {
                     return;
                 }
+                CurrentLaunchProfile.CustomBg = name;
+                GameLaunchProfileStore.Save(CurrentGameId);
                 AppConfig.SetCustomBg(CurrentGameId, name);
                 await AppBackground.Current.UpdateBackgroundAsync();
             }
@@ -992,3 +1105,5 @@ public sealed partial class GameLauncherPage : PageBase
 
 
 }
+
+
