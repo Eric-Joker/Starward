@@ -1,7 +1,9 @@
 using CommunityToolkit.Mvvm.Messaging;
+using Dapper;
 using Starward.Core;
 using Starward.Core.HoYoPlay;
 using Starward.Features.Background;
+using Starward.Features.Database;
 using Starward.Features.GameSelector;
 using System;
 using System.Collections.Generic;
@@ -26,6 +28,7 @@ namespace Starward.Features.GameLauncher;
 /// 自动登录 / 显示游戏公告开关）造出第一个预设 <see cref="GameLaunchProfile.DefaultId"/> 并写回新键。
 /// 旧键不会被删除，降级回旧版本时仍然可用。
 /// </para>
+
 /// </summary>
 public static class GameLaunchProfileStore
 {
@@ -605,10 +608,26 @@ public static class GameLaunchProfileStore
         profile.EnableCustomBg = AppConfig.GetValue<bool>(false, $"enable_custom_bg_{gameId.GameBiz.Value}", "");
         // 当前背景以前是全局键 Bg：迁移时把它读进这个预设，用户当前背景不丢。
         profile.Bg = AppConfig.GetBg(legacyGameId);
-        // 自动登录以前是全局开关，没有按游戏 / 按预设的旧键，迁移时直接取全局值。
-        profile.EnableAuthTicketLogin = AppConfig.AuthLoginGameByPassportAccount;
+        // 自动登录以前是全局开关（main 默认开启，键 EnableAuthTicketLoginV2），游戏设置页里还能按游戏单独覆盖；
+        // 迁移时按游戏取旧的按游戏值，没记过就沿用全局（总闸已由 AppConfig.MigrateLegacySettings 从旧键迁移过来）。
+        profile.EnableAuthTicketLogin = GetLegacyEnableAuthTicketLogin(gameId.GameBiz) ?? AppConfig.AuthLoginGameByPassportAccount;
         // 显示游戏公告以前也是全局开关，迁移时直接取全局值。
         profile.EnableBannerAndPost = AppConfig.EnableBannerAndPost;
+    }
+
+
+    /// <summary>
+    /// main 里按游戏保存的自动登录开关（<c>EnableAuthTicketLogin_{GameBiz}</c>，游戏设置页改过才有这一行）。
+    /// </summary>
+    /// <param name="gameBiz">游戏区服。</param>
+    /// <returns>旧版本里这个游戏的值；没记过时返回 <see langword="null"/>。</returns>
+    private static bool? GetLegacyEnableAuthTicketLogin(GameBiz gameBiz)
+    {
+        if (string.IsNullOrWhiteSpace(gameBiz.Value))
+        {
+            return null;
+        }
+        return AppConfig.GetValue<bool?>(null, $"EnableAuthTicketLogin_{gameBiz.Value}", "");
     }
 
 
