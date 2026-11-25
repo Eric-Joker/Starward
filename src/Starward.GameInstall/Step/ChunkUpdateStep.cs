@@ -1,10 +1,9 @@
-﻿using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
 using Starward.Core.HoYoPlay;
 using Starward.GameInstall.Model;
 using Starward.GameInstall.Service;
 using Starward.GameInstall.Sophon;
-using System.IO.Compression;
 
 namespace Starward.GameInstall.Step;
 
@@ -28,7 +27,11 @@ internal class ChunkUpdateStep : ChunkStepBase
 
     private Dictionary<string, SophonChunkItem>? _oldFileDict;
 
-    private Dictionary<string, SophonChunkItem>? _oldChunkDict;
+    /// <summary>
+    /// 旧版本文件里的块，按解压后 MD5 索引。块的 id 是压缩后内容的 MD5，压缩参数变化时同一份内容会得到不同的 id，
+    /// 按解压后的内容找才能在版本差异不大时复用更多旧块
+    /// </summary>
+    private Dictionary<string, (SophonChunkItem File, SophonChunk Chunk)>? _oldChunkDict;
 
     private List<string>? _deleteFiles;
 
@@ -53,14 +56,17 @@ internal class ChunkUpdateStep : ChunkStepBase
         else
         {
             List<SophonChunkItem> oldChunkItems = await _gameResourceService.GetSophonChunkItemsAsync(_context.GameId, _branch.Main, _context.InstallPath, _context.CategoryScenario, _context.AudioLanguage, localVersion, cancellation).ConfigureAwait(false);
-            Dictionary<string, SophonChunkItem> oldFileDict = new();
-            Dictionary<string, SophonChunkItem> oldChunkDict = new();
+            // Windows 路径不区分大小写：只改了大小写的文件仍是同一个文件，不能当成「新版本已移除」而删掉
+            Dictionary<string, SophonChunkItem> oldFileDict = new(StringComparer.OrdinalIgnoreCase);
+            Dictionary<string, (SophonChunkItem File, SophonChunk Chunk)> oldChunkDict = new(StringComparer.OrdinalIgnoreCase);
             foreach (SophonChunkItem chunkItem in oldChunkItems)
             {
                 oldFileDict.TryAdd(chunkItem.ChunkFile.File, chunkItem);
                 foreach (SophonChunk? chunk in chunkItem.ChunkFile.Chunks)
                 {
-                    oldChunkDict.TryAdd(chunk.Id, new SophonChunkItem(chunkItem.ManifestUrl, chunkItem.ChunkFile, chunk));
+                    // 旧版本有、新版本已移除的文件也在这里：它们要等全部文件写完才删除，更新途中仍可按内容复用其中的块。
+                    // 同一个块被多个文件引用时保留先出现的那个即可，内容相同
+                    oldChunkDict.TryAdd(chunk.UncompressedMd5, (chunkItem, chunk));
                 }
             }
             _oldFileDict = oldFileDict;
@@ -75,7 +81,8 @@ internal class ChunkUpdateStep : ChunkStepBase
                 }
                 _chunkItems.Add(item);
             }
-            _deleteFiles = oldChunkItems.Select(x => x.ChunkFile.File).Except(chunkItems.Select(x => x.ChunkFile.File)).ToList();
+            HashSet<string> newFiles = chunkItems.Select(x => x.ChunkFile.File).ToHashSet(StringComparer.OrdinalIgnoreCase);
+            _deleteFiles = oldChunkItems.Select(x => x.ChunkFile.File).Where(x => !newFiles.Contains(x)).ToList();
             _logger.LogInformation("Chunk update uses chunk, new file count: {count}, delete count: {deleteCount}.", _chunkItems.Count, _deleteFiles.Count);
         }
     }
@@ -172,7 +179,7 @@ internal class ChunkUpdateStep : ChunkStepBase
             {
                 path_diff_offset = Path.Join(_context.InstallPath, "ldiff", $"{item.DiffFile.Id}_{item.DiffFile.DiffOffset}");
                 string url = item.ManifestUrl.BuildUrl(item.DiffFile.Id);
-                await _polly.ExecuteAsync(async token => await _downloadService.DownloadRangeToFileAsync(path_diff_offset, url, item.DiffFile.DiffOffset, item.DiffFile.DiffLength, _context, token).ConfigureAwait(false), cancellation).ConfigureAwait(false);
+                await _polly.ExecuteAsync(async t => await _downloadService.DownloadRangeToFileAsync(path_diff_offset, url, item.DiffFile.DiffOffset, item.DiffFile.DiffLength, _context, t).ConfigureAwait(false), cancellation).ConfigureAwait(false);
                 diffDownloadedBytes = new FileInfo(path_diff_offset).Length;
             }
 
@@ -180,6 +187,7 @@ internal class ChunkUpdateStep : ChunkStepBase
             string path_target_temp = path_target + ".tmp";
             try
             {
+                // using 的作用域都在 try 块内：离开后源文件、补丁文件的句柄已关闭，下面替换文件时不会被占用
                 using Stream fs_diff = path_diff_offset is null ? new FileSliceStream(path_diff, item.DiffFile.DiffOffset, item.DiffFile.DiffLength) : File.OpenRead(path_diff_offset);
                 using var fs_target_temp = File.Create(path_target_temp);
                 if (path_source is null)
@@ -209,14 +217,18 @@ internal class ChunkUpdateStep : ChunkStepBase
                 throw;
             }
 
-            if (File.Exists(path_source))
-            {
-                File.Delete(path_source);
-            }
+            // 合并结果校验通过再删原文件：校验不过时游戏里仍是旧文件，原文件也还在，后续由修复步骤兜底
             if (await HashService.CheckFileMD5Async(path_target_temp, item.PatchFile.Size, item.PatchFile.Md5, cancellation).ConfigureAwait(false))
             {
                 File.Move(path_target_temp, path_target, true);
-                HardLinkService.InsertGameFileItem(_context.GameId, path_target, item.PatchFile.Size, item.PatchFile.Md5);
+                HardLinkService.InsertGameFileItem(_context.GameId, path_target, storageSize, md5);
+                if (path_source is not null
+                    && !string.Equals(Path.GetFullPath(path_source), Path.GetFullPath(path_target), StringComparison.OrdinalIgnoreCase)
+                    && File.Exists(path_source))
+                {
+                    File.Delete(path_source);
+                    HardLinkService.DeleteGameFileItem(path_source);
+                }
             }
             else
             {
@@ -230,9 +242,7 @@ internal class ChunkUpdateStep : ChunkStepBase
             item.StorageSize = storageSize;
             item.IsFinished = true;
         }).ConfigureAwait(false);
-
     }
-
 
 
     private async Task ChunkUpdateAsync(CancellationToken cancellation = default)
@@ -252,7 +262,7 @@ internal class ChunkUpdateStep : ChunkStepBase
             totalStorageSize += item.ChunkFile.Size;
             foreach (SophonChunk? chunk in item.ChunkFile.Chunks)
             {
-                if (!(_oldChunkDict?.ContainsKey(chunk.Id) ?? false))
+                if (!CanReuseOldChunk(chunk))
                 {
                     totalNetworkSize += chunk.CompressedSize;
                 }
@@ -262,6 +272,9 @@ internal class ChunkUpdateStep : ChunkStepBase
         _context.StorageTotalBytes = totalStorageSize;
         _logger.LogInformation("Start chunk update download, file count: {count}, network: {networkBytes} bytes, storage: {storageBytes} bytes.", _chunkItems.Count, totalNetworkSize, totalStorageSize);
 
+        // 块下载并行、按序写入，共用一个限流器限制同时下载的块数
+        using ChunkDownloadScheduler scheduler = new();
+        // 任务包含新版本全部文件，没变的文件也要先完整读一遍校验，变了的还要从旧文件按块读取，瓶颈在磁盘
         await _polly.ForEachAsync(_chunkItems, _context.DownloadParallelism, cancellation, async (item, token) =>
         {
             if (AddBytesIfFinished(item))
@@ -273,7 +286,7 @@ internal class ChunkUpdateStep : ChunkStepBase
             long networkSize = 0, storageSize = item.ChunkFile.Size;
             foreach (var chunk in item.ChunkFile.Chunks)
             {
-                if (!(_oldChunkDict?.ContainsKey(chunk.Id) ?? false))
+                if (!CanReuseOldChunk(chunk))
                 {
                     networkSize += chunk.CompressedSize;
                 }
@@ -291,84 +304,20 @@ internal class ChunkUpdateStep : ChunkStepBase
                 return;
             }
 
-            Directory.CreateDirectory(Path.GetDirectoryName(fullPath)!);
-            string path_tmp = fullPath + ".tmp";
-
-            long networkBytes = 0, storageBytes = 0;
-            try
-            {
-                using FileStream fs = File.Open(path_tmp, FileMode.OpenOrCreate, FileAccess.ReadWrite, FileShare.ReadWrite);
-                foreach (SophonChunk? chunk in item.ChunkFile.Chunks)
-                {
-                    fs.Position = chunk.Offset;
-                    if (await HashService.CheckStreamMD5Async(fs, chunk.UncompressedSize, chunk.UncompressedMd5, token).ConfigureAwait(false))
-                    {
-                        _context.AddNetworkBytes(chunk.CompressedSize);
-                        _context.AddStorageBytes(chunk.UncompressedSize);
-                        networkBytes += chunk.CompressedSize;
-                        storageBytes += chunk.UncompressedSize;
-                    }
-                    else
-                    {
-                        fs.Position = chunk.Offset;
-                        if (_oldChunkDict?.TryGetValue(chunk.Id, out SophonChunkItem? oldChunk) ?? false)
-                        {
-                            string path_source = Path.Join(_context.InstallPath, oldChunk.ChunkFile.File);
-                            if (File.Exists(path_source) && oldChunk.Chunk is not null && new FileInfo(path_source).Length >= oldChunk.Chunk.Offset + oldChunk.Chunk.UncompressedSize)
-                            {
-                                using var fs_source = new FileSliceStream(path_source, oldChunk.Chunk.Offset, oldChunk.Chunk.UncompressedSize);
-                                if (await HashService.CheckStreamMD5Async(fs_source, chunk.UncompressedSize, chunk.UncompressedMd5, token).ConfigureAwait(false))
-                                {
-                                    fs_source.Position = 0;
-                                    await fs_source.CopyToAsync(fs, token).ConfigureAwait(false);
-                                    _context.AddNetworkBytes(chunk.CompressedSize);
-                                    _context.AddStorageBytes(chunk.UncompressedSize);
-                                    networkBytes += chunk.CompressedSize;
-                                    storageBytes += chunk.UncompressedSize;
-                                    continue;
-                                }
-                            }
-                        }
-                        string path_chunk = Path.Join(_context.InstallPath, "chunk", chunk.Id);
-                        if (await HashService.CheckFileMD5Async(path_chunk, chunk.CompressedSize, chunk.CompressedMd5, token).ConfigureAwait(false))
-                        {
-                            using var fs_chunk = File.OpenRead(path_chunk);
-                            using var ds = new ZstandardStream(fs_chunk, CompressionMode.Decompress);
-                            await ds.CopyToAsync(fs, token).ConfigureAwait(false);
-                            _context.AddNetworkBytes(chunk.CompressedSize);
-                            _context.AddStorageBytes(chunk.UncompressedSize);
-                            networkBytes += chunk.CompressedSize;
-                            storageBytes += chunk.UncompressedSize;
-                            continue;
-                        }
-                        string url = item.ManifestUrl.BuildUrl(chunk.Id);
-                        await _downloadService.DownloadAndDecompressZstdToStreamAsync(url, fs, _context, token).ConfigureAwait(false);
-                        networkBytes += chunk.CompressedSize;
-                        storageBytes += chunk.UncompressedSize;
-                    }
-                }
-            }
-            catch
-            {
-                _context.AddNetworkBytes(-networkBytes);
-                _context.AddStorageBytes(-storageBytes);
-                throw;
-            }
-
-            if (await CheckFileMD5Async(item, path_tmp, networkSize, storageSize, md5, false, token).ConfigureAwait(false))
-            {
-                File.Move(path_tmp, fullPath, true);
-                HardLinkService.InsertGameFileItem(_context.GameId, fullPath, storageSize, md5);
-            }
-            else
-            {
-                File.Delete(path_tmp);
-                _context.AddNetworkBytes(-networkBytes);
-                _context.AddStorageBytes(-storageBytes);
-                throw new FileMD5FailedException(fullPath, md5);
-            }
+            await DownloadSophonChunkFileContentAsync(item, scheduler, _oldChunkDict, networkSize, storageSize, fullPath, false, token).ConfigureAwait(false);
         }).ConfigureAwait(false);
 
+    }
+
+
+
+    /// <summary>
+    /// 新版本的块能否从旧版本文件里按内容复用。只看大小是否对得上，实际复制前还会校验截取出的内容
+    /// </summary>
+    private bool CanReuseOldChunk(SophonChunk chunk)
+    {
+        return _oldChunkDict?.TryGetValue(chunk.UncompressedMd5, out var old) is true
+            && old.Chunk.UncompressedSize == chunk.UncompressedSize;
     }
 
 
@@ -380,21 +329,11 @@ internal class ChunkUpdateStep : ChunkStepBase
         _context.ProgressDisplay = ProgressDisplay.None;
         try
         {
-            if (_deleteFiles is not null)
+            if (_deleteFiles is { Count: > 0 })
             {
-                if (_deleteFiles.Count > 0)
-                {
-                    _logger.LogInformation("Delete {count} outdated files.", _deleteFiles.Count);
-                }
-                foreach (string item in _deleteFiles)
-                {
-                    string path = Path.Join(_context.InstallPath, item);
-                    if (File.Exists(path))
-                    {
-                        File.Delete(path);
-                    }
-                    HardLinkService.DeleteGameFileItem(path);
-                }
+                _logger.LogInformation("Delete {count} outdated files.", _deleteFiles.Count);
+                int count = DeleteRemovedFiles(_deleteFiles);
+                _logger.LogInformation("Deleted {count} of {total} outdated files.", count, _deleteFiles.Count);
             }
         }
         catch (Exception ex)
