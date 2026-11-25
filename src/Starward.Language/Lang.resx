@@ -3442,4 +3442,13 @@ After retrieving the data, you can save it to the database in any language or ex
   <data name="GameLauncherSettingDialog_ProfileNameFormat" xml:space="preserve">
     <value>Profile {0}</value>
   </data>
+<data name="TimeNode_Section_CurrentLimitedWish" xml:space="preserve">
+    <value>Current Wish</value>
+  </data>
+<data name="TimeNode_Section_CurrentEventWarp" xml:space="preserve">
+    <value>Current Warp</value>
+  </data>
+<data name="TimeNode_Section_CurrentSignalSearch" xml:space="preserve">
+    <value>Current Signal Search</value>
+  </data>
 </root>
