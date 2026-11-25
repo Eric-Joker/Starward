@@ -1,4 +1,4 @@
-using CommunityToolkit.Mvvm.Messaging;
+﻿using CommunityToolkit.Mvvm.Messaging;
 using Microsoft.Extensions.Logging;
 using Starward.Core;
 using Starward.Core.HoYoPlay;
@@ -69,30 +69,17 @@ internal partial class GameLauncherService
 
     /// <summary>
     /// 游戏安装目录，为空时未找到
+    /// <para>
+    /// 安装目录属于启动预设：预设自己指定了包体就用它，没有就沿用游戏本身的安装目录
+    /// （<see cref="GameEntry.InstallPath"/>，0.19 上游的行为）。整个应用只从这一处取安装目录，
+    /// 所以切换预设之后，版本检查、更新、修复、卸载、预下载、截图目录、战绩和抽卡的缓存都跟着换包体。
+    /// </para>
     /// </summary>
     /// <param name="gameId"></param>
     /// <returns></returns>
     public static string? GetGameInstallPath(GameId gameId)
     {
-        GameEntry? entry = GameEntryService.GetFromId(gameId);
-        if (string.IsNullOrWhiteSpace(entry?.InstallPath))
-        {
-            return null;
-        }
-        string path = GetFullPathIfRelativePath(entry.InstallPath);
-        if (Directory.Exists(path))
-        {
-            return Path.GetFullPath(path);
-        }
-        else if (entry.Removable)
-        {
-            return path;
-        }
-        else
-        {
-            GameEntryService.SetInstallPathNull(gameId);
-            return null;
-        }
+        return GetGameInstallPath(gameId, out _);
     }
 
 
@@ -105,6 +92,11 @@ internal partial class GameLauncherService
     public static string? GetGameInstallPath(GameId gameId, out bool storageRemoved)
     {
         storageRemoved = false;
+        if (GetProfileInstallPath(gameId, out bool profileStorageRemoved) is string profilePath)
+        {
+            storageRemoved = profileStorageRemoved;
+            return profilePath;
+        }
         GameEntry? entry = GameEntryService.GetFromId(gameId);
         if (string.IsNullOrWhiteSpace(entry?.InstallPath))
         {
@@ -127,6 +119,51 @@ internal partial class GameLauncherService
         }
     }
 
+
+    /// <summary>
+    /// 当前预设自己指定的安装目录。返回 <see langword="null"/> 表示这个预设没有自己的包体，
+    /// 由调用方回到游戏本身的安装目录。
+    /// <para>
+    /// 目录已经不在了，并且不在可移动存储设备里时，说明这份包体被删掉了：
+    /// 顺手清掉预设里这一项（和上游清 <see cref="GameEntry.InstallPath"/> 的做法一致），
+    /// 下次不会再拿着一个不存在的路径。
+    /// </para>
+    /// </summary>
+    /// <param name="gameId">游戏。</param>
+    /// <param name="storageRemoved">预设的包体在可移动存储设备里，且设备已移除。</param>
+    /// <returns>预设指定的安装目录；没有指定时返回 <see langword="null"/>。</returns>
+    private static string? GetProfileInstallPath(GameId gameId, out bool storageRemoved)
+    {
+        storageRemoved = false;
+        try
+        {
+            GameLaunchProfile profile = GameLaunchProfileStore.GetCurrentProfile(gameId);
+            if (string.IsNullOrWhiteSpace(profile.InstallPath))
+            {
+                return null;
+            }
+            string path = GetFullPathIfRelativePath(profile.InstallPath);
+            if (Directory.Exists(path))
+            {
+                return path;
+            }
+            if (profile.InstallPathRemovable)
+            {
+                storageRemoved = true;
+                return path;
+            }
+            GameLaunchProfileStore.SetCurrentInstallPath(gameId, null, false);
+            return null;
+        }
+        catch
+        {
+            // 预设读不出来（迁移途中）时按游戏本身的目录处理，不能让游戏变成「未安装」
+            return null;
+        }
+    }
+
+
+
     /// <summary>
     /// 修改游戏安装目录
     /// </summary>
@@ -144,15 +181,46 @@ internal partial class GameLauncherService
         {
             path = Path.GetFullPath(path);
             string relativePath = GetRelativePathIfInRemovableStorage(path, out bool removable);
-            GameEntryService.SetInstallPath(gameId, model.Id, relativePath, removable);
+            SetGameInstallPath(gameId, model.Id, relativePath, removable);
             WeakReferenceMessenger.Default.Send(new PinGameIconMessage(gameId, model, true));
         }
         else
         {
             path = null;
-            GameEntryService.SetInstallPath(gameId, model.Id, null, false);
+            SetGameInstallPath(gameId, model.Id, null, false);
         }
         return path;
+    }
+
+
+    /// <summary>
+    /// 写入某个游戏的安装目录。安装目录属于启动预设：默认预设（0.19 上游迁移过来的那一个）的目录
+    /// 就是 <see cref="GameEntry"/> 里那份（老版本读得到），其余预设写进预设自己，互不影响。
+    /// </summary>
+    /// <param name="gameId">游戏。</param>
+    /// <param name="launcherId">渠道 ID。</param>
+    /// <param name="path">安装目录（可移动存储设备里存相对路径），传空表示清除。</param>
+    /// <param name="removable">目录是否在可移动存储设备里。</param>
+    public static void SetGameInstallPath(GameId gameId, string launcherId, string? path, bool removable)
+    {
+        bool defaultProfile;
+        try
+        {
+            defaultProfile = GameLaunchProfileStore.GetCurrentProfile(gameId).IsDefault;
+        }
+        catch
+        {
+            // 预设读不出来时按默认预设处理，至少让安装目录能存下来
+            defaultProfile = true;
+        }
+        if (defaultProfile)
+        {
+            GameEntryService.SetInstallPath(gameId, launcherId, path, removable);
+        }
+        else
+        {
+            GameLaunchProfileStore.SetCurrentInstallPath(gameId, path, removable);
+        }
     }
 
 
@@ -616,7 +684,8 @@ internal partial class GameLauncherService
 
 
     /// <summary>
-    /// 进程是否运行在该区服记录的安装目录里。
+    /// 进程是否运行在该区服记录的安装目录里。同一个游戏可以有多份包体（每个预设一份），
+    /// 只要进程在自己任意一份包体里，就算这个游戏在运行。
     /// </summary>
     /// <param name="gameId">区服。</param>
     /// <param name="imagePath">进程的 exe 完整路径。</param>
@@ -628,8 +697,7 @@ internal partial class GameLauncherService
         {
             return false;
         }
-        string? recorded = GetRecordedInstallPath(gameId);
-        return recorded is not null && string.Equals(Path.TrimEndingDirectorySeparator(directory), recorded, StringComparison.OrdinalIgnoreCase);
+        return GetRecordedInstallPaths(gameId).Contains(Path.TrimEndingDirectorySeparator(directory));
     }
 
 
@@ -660,25 +728,36 @@ internal partial class GameLauncherService
 
 
     /// <summary>
-    /// 区服记录的安装目录，已展开成完整路径并去掉结尾的目录分隔符。
+    /// 区服记录的所有安装目录（每个预设的、游戏本身记录的），已展开成完整路径并去掉结尾的目录分隔符。
+    /// <para>
+    /// 目录不存在时不清掉记录，只按记录比较——可移动存储设备拔掉之后重新插上，进程还是原来那个路径。
+    /// </para>
     /// </summary>
     /// <param name="gameId">区服。</param>
-    /// <returns>没有记录时返回 <see langword="null"/>。目录不存在时不清掉记录，只按记录比较。</returns>
-    private static string? GetRecordedInstallPath(GameId gameId)
+    /// <returns>没有记录时返回空集合。</returns>
+    private static HashSet<string> GetRecordedInstallPaths(GameId gameId)
     {
+        var paths = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
         try
         {
-            string? path = GetGameInstallPath(gameId);
-            if (string.IsNullOrWhiteSpace(path))
+            foreach (GameLaunchProfile profile in GameLaunchProfileStore.GetProfiles(gameId))
             {
-                return null;
+                if (!string.IsNullOrWhiteSpace(profile.InstallPath))
+                {
+                    paths.Add(Path.TrimEndingDirectorySeparator(GetFullPathIfRelativePath(profile.InstallPath)));
+                }
             }
-            return Path.TrimEndingDirectorySeparator(GetFullPathIfRelativePath(path));
         }
-        catch
+        catch { }
+        try
         {
-            return null;
+            if (GameEntryService.GetFromId(gameId)?.InstallPath is string path && !string.IsNullOrWhiteSpace(path))
+            {
+                paths.Add(Path.TrimEndingDirectorySeparator(GetFullPathIfRelativePath(path)));
+            }
         }
+        catch { }
+        return paths;
     }
 
 
@@ -735,8 +814,10 @@ internal partial class GameLauncherService
                     exe = e;
                 }
             }
+            // 自定义启动程序、启动参数、自动登录和 DX12 都属于启动预设，先取出该区服当前选中的预设。
+            GameLaunchProfile profile = GameLaunchProfileStore.GetCurrentProfile(gameId);
             bool thirdPartyTool = false;
-            if (string.IsNullOrWhiteSpace(exe) && AppConfig.GetEnableThirdPartyTool(gameId))
+            if (string.IsNullOrWhiteSpace(exe) && profile.EnableThirdPartyTool)
             {
                 exe = GetThirdPartyToolPath(gameId);
                 if (File.Exists(exe))
@@ -766,9 +847,9 @@ internal partial class GameLauncherService
 
             CancellationToken token = CancellationTokenSource.CreateLinkedTokenSource(cancellation, new CancellationTokenSource(3000).Token).Token;
             var sb = new StringBuilder();
-            sb.Append(AppConfig.GetStartArgument(gameId)?.Trim());
+            sb.Append(profile.Argument?.Trim());
             await AppendDX12Async(sb, gameId, token);
-            await AppendLoginAuthTicketAsync(sb, gameId, token);
+            await AppendLoginAuthTicketAsync(sb, gameId, profile, token);
             SetGenshinEnableHDR(gameId);
             string arg = sb.ToString();
 
@@ -831,7 +912,8 @@ internal partial class GameLauncherService
                 if (dxConfig?.EnableDXSwitch is true)
                 {
                     sb.Append(' ');
-                    bool? enable = AppConfig.GetEnableDX12(gameId);
+                    // DX12 属于启动预设：预设里没显式选过（null）时沿用上游按 GameId 记的值
+                    bool? enable = GameLaunchProfileStore.GetCurrentProfile(gameId).EnableDX12 ?? AppConfig.GetEnableDX12(gameId);
                     if (dxConfig.AutoMode && enable.HasValue)
                     {
                         sb.Append(enable.Value ? dxConfig.CmdArgs : dxConfig.DX11CmdArgs);
@@ -905,7 +987,7 @@ internal partial class GameLauncherService
 
 
 
-    private async Task AppendLoginAuthTicketAsync(StringBuilder sb, GameId gameId, CancellationToken cancellation)
+    private async Task AppendLoginAuthTicketAsync(StringBuilder sb, GameId gameId, GameLaunchProfile profile, CancellationToken cancellation)
     {
         if (cancellation.IsCancellationRequested)
         {
@@ -913,7 +995,8 @@ internal partial class GameLauncherService
         }
         try
         {
-            if (AppConfig.AuthLoginGameByPassportAccount)
+            // 全局开关仍是总闸；预设上的开关给「按预设分别决定要不要自动登录」留入口（账号运行时逻辑由通行证模块接入）。
+            if (AppConfig.AuthLoginGameByPassportAccount && profile.EnableAuthTicketLogin)
             {
                 string? ticket = await _passportService.CreateAuthTicketAsync(gameId, cancellation);
                 if (!string.IsNullOrWhiteSpace(ticket))
@@ -961,7 +1044,9 @@ internal partial class GameLauncherService
     /// <returns></returns>
     public static string? GetThirdPartyToolPath(GameId gameId)
     {
-        string? path = AppConfig.GetThirdPartyToolPath(gameId);
+        // 自定义启动程序路径属于启动预设：先读当前预设，没记过时回退到上游按 GameId 记的旧键
+        GameLaunchProfile? profile = TryGetCurrentProfile(gameId);
+        string? path = profile?.ThirdPartyToolPath ?? AppConfig.GetThirdPartyToolPath(gameId);
         if (!string.IsNullOrWhiteSpace(path))
         {
             path = GetFullPathIfRelativePath(path);
@@ -972,8 +1057,40 @@ internal partial class GameLauncherService
         }
         else
         {
+            SetProfileThirdPartyToolPath(gameId, null);
             AppConfig.SetThirdPartyToolPath(gameId, null);
             return null;
+        }
+    }
+
+
+    /// <summary>
+    /// 取当前预设；预设存储在极早期（数据库未就绪）可能拿不到，调用方需要能接受 null。
+    /// </summary>
+    private static GameLaunchProfile? TryGetCurrentProfile(GameId gameId)
+    {
+        try
+        {
+            return GameLaunchProfileStore.GetCurrentProfile(gameId);
+        }
+        catch
+        {
+            return null;
+        }
+    }
+
+
+    private static void SetProfileThirdPartyToolPath(GameId gameId, string? relativePath)
+    {
+        try
+        {
+            GameLaunchProfile profile = GameLaunchProfileStore.GetCurrentProfile(gameId);
+            profile.ThirdPartyToolPath = relativePath;
+            GameLaunchProfileStore.Save(gameId);
+        }
+        catch
+        {
+            // 预设存储不可用时只影响这一项，不影响调用方
         }
     }
 
@@ -990,11 +1107,14 @@ internal partial class GameLauncherService
         {
             path = Path.GetFullPath(path);
             string relativePath = GetRelativePathIfInRemovableStorage(path, out bool removable);
+            // 自定义启动程序路径属于启动预设：写当前预设，同时保留旧键供降级 / 回退使用
+            SetProfileThirdPartyToolPath(gameId, relativePath);
             AppConfig.SetThirdPartyToolPath(gameId, relativePath);
         }
         else
         {
             path = null;
+            SetProfileThirdPartyToolPath(gameId, null);
             AppConfig.SetThirdPartyToolPath(gameId, null);
         }
         return path;

@@ -1,4 +1,4 @@
-﻿<?xml version="1.0" encoding="utf-8" ?>
+<?xml version="1.0" encoding="utf-8" ?>
 <sf:ContentDialogBase x:Class="Starward.Features.GameLauncher.GameLauncherSettingDialog"
                       xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
                       xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
@@ -77,6 +77,14 @@
                 <!--  基本信息  -->
                 <FlipViewItem>
                     <StackPanel Spacing="12">
+
+                        <!--  安装位置、卸载、修复、资源管理都作用在当前预设的包体上（同一个游戏可以有多份包体），
+                              多个预设时标出预设名避免混淆；只有一个预设时这行没有区分作用，整行隐藏  -->
+                        <TextBlock FontSize="12"
+                                   Foreground="{ThemeResource TextFillColorSecondaryBrush}"
+                                   IsTextScaleFactorEnabled="False"
+                                   Text="{x:Bind CurrentLaunchProfileName}"
+                                   Visibility="{x:Bind IsLaunchProfileNameVisible}" />
 
                         <Grid ColumnSpacing="20">
                             <Grid.ColumnDefinitions>
@@ -297,6 +305,14 @@
                 <!--  启动参数  -->
                 <FlipViewItem>
                     <StackPanel Spacing="12">
+
+                        <!--  这些设置属于当前预设，多个预设时标出预设名避免混淆；
+                              只有一个预设时这行没有区分作用，由 IsLaunchProfileNameVisible 整行隐藏  -->
+                        <TextBlock FontSize="12"
+                                   Foreground="{ThemeResource TextFillColorSecondaryBrush}"
+                                   IsTextScaleFactorEnabled="False"
+                                   Text="{x:Bind CurrentLaunchProfileName}"
+                                   Visibility="{x:Bind IsLaunchProfileNameVisible}" />
 
                         <!--  游戏启动后  -->
                         <TextBlock Text="{x:Bind lang:Lang.ExperienceSettingPage_AfterStartingGame, Mode=OneTime}" />
