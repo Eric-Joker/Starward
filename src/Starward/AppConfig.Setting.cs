@@ -83,6 +83,7 @@ public static partial class AppConfig
         set => SetValue(value);
     }
 
+
     public static bool ShownFindGamesTip
     {
         get => GetValue<bool>();
@@ -1100,67 +1101,38 @@ public static partial class AppConfig
 
 
     /// <summary>
-    /// 通行证令牌（JSON）。用 DPAPI 加密后保存在数据库中，不再写入 config.ini 或注册表。
+    /// 当前通行证会话指向哪个账号，格式是「区域:账号 ID」（例如 <c>miHoYo:81107513</c>）。
+    /// <para>
+    /// 只存指针，不存令牌：SToken 在 <c>PassportUserInfo</c> 表里（唯一一份），
+    /// 派生令牌在侧表 <c>PassportAccountToken</c> 里，重启时按这个指针去读。
+    /// </para>
     /// </summary>
-    public static string? PassportTokenJson
+    public static string? CurrentPassportAccount
     {
         get => GetValue<string>();
         set => SetValue(value);
     }
 
 
-    /// <summary>
-    /// 账号中心里账号列表的排列顺序（账号标识，逗号分隔）。拖动排序后保存，重启后仍然有效。
-    /// </summary>
-    public static string? PassportAccountOrder
-    {
-        get => GetValue<string>();
-        set => SetValue(value);
-    }
+    /// <summary>账号列表拖动排序用的设置键（按区域各存一份，值是逗号分隔的账号 ID）。</summary>
+    private const string PassportUserOrderKey = "PassportUserOrder";
 
 
     /// <summary>
-    /// 某个游戏当前选用的通行证账号（账号标识，见 <c>PassportAccountRecord.GetKey</c>）。
-    /// <para>
-    /// 一个通行证账号在一个游戏里只对应一个游戏账号，所以每个游戏各记一份就够了。
-    /// </para>
+    /// 账号中心里账号列表的排列顺序。账号中心（上游 HYP 浮窗）与账号池共用这一份，
+    /// 拖动排序后保存，重启后仍然有效。
     /// </summary>
-    public static string? GetCurrentPassportAccountKey(GameBiz gameBiz)
+    public static string? GetPassportUserOrder(ServerRegion region)
     {
-        return GetValue<string>(null, GetCurrentPassportAccountKeyName(gameBiz));
+        return GetValue<string>(null, PassportUserOrderKey, region.ToString());
     }
 
 
-    public static void SetCurrentPassportAccountKey(GameBiz gameBiz, string? key)
+    public static void SetPassportUserOrder(ServerRegion region, string? order)
     {
-        SetValue(key, GetCurrentPassportAccountKeyName(gameBiz));
+        SetValue(order, PassportUserOrderKey, region.ToString());
     }
 
-
-    private static string? GetCurrentPassportAccountKeyName(GameBiz gameBiz)
-    {
-        return string.IsNullOrWhiteSpace(gameBiz.Value) ? null : $"PassportAccountKey_{gameBiz.Value}";
-    }
-
-
-    /// <summary>
-    /// 基于注册表的游戏账号切换：开启后启动页显示游戏账号切换器，
-    /// 切账号时读写游戏客户端自己记住的那个账号（注册表里那份，每个游戏各记一份）；
-    /// 关闭时走通行证账号池，米游社会话跟着启动预设里选的账号走。
-    /// <para>
-    /// 键名与 main 保持一致；改名前的键 <see cref="ObsoleteGameAccountSwitcherKey"/> 只当作默认值读一次，
-    /// 免得升级后把用户已经打开的开关关掉。
-    /// </para>
-    /// </summary>
-    public static bool EnableRegistryGameAccountSwitcher
-    {
-        get => GetValue(GetValue(false, ObsoleteGameAccountSwitcherKey), nameof(EnableRegistryGameAccountSwitcher));
-        set => SetValue(value, nameof(EnableRegistryGameAccountSwitcher));
-    }
-
-
-    /// <summary>改名前的设置键，只当作默认值读一次。</summary>
-    public const string ObsoleteGameAccountSwitcherKey = "EnableGameAccountSwitcher";
 
 
     #endregion

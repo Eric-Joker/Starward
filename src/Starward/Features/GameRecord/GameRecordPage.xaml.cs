@@ -12,11 +12,10 @@ using Starward.Features.GameRecord.Genshin;
 using Starward.Features.GameRecord.StarRail;
 using Starward.Features.GameRecord.ZZZ;
 using Starward.Features.MapTool;
+using Starward.Features.Account;
 using Starward.Features.Passport;
 using Starward.Features.ViewHost;
 using System;
-using System.Collections.Generic;
-using System.Linq;
 using System.Threading.Tasks;
 
 
@@ -28,6 +27,8 @@ public sealed partial class GameRecordPage : PageBase
     private readonly ILogger<GameRecordPage> _logger = AppConfig.GetLogger<GameRecordPage>();
 
     private readonly GameRecordRoleService _gameRecordService = AppConfig.GetService<GameRecordRoleService>();
+
+    private readonly PassportAccountService _passportAccountService = AppConfig.GetService<PassportAccountService>();
 
 
     public GameRecordPage()
@@ -58,13 +59,19 @@ public sealed partial class GameRecordPage : PageBase
         {
             DispatcherQueue.TryEnqueue(() => _ = InitializeGameRoleAsync());
         });
+        // 工具箱页不再自己维护账号列表，切号统一走账号中心：账号变化后重新取当前账号在这个游戏的角色，
+        // 并把当前子页面重新导航一次，不再显示上一个账号的记录。
+        WeakReferenceMessenger.Default.Register<PassportAccountChangedMessage>(this, (r, m) =>
+        {
+            DispatcherQueue.TryEnqueue(ReloadCurrentPage);
+        });
         // 账号中心登录 / 切号之后，角色行与 Cookie 已经由账号池服务同步进库，这里重新加载一次；
         // 登录完成可能发生在页面已经打开之后（之前 CurrentRole 还是空的）。
         WeakReferenceMessenger.Default.Register<GameRecordRoleChangedMessage>(this, (r, m) =>
         {
             DispatcherQueue.TryEnqueue(() =>
             {
-                LoadGameRoles(m.GameRole);
+                LoadGameRoles();
                 // 已经打开的战绩窗口跟着换成新的角色，登录之后不用再点一次。
                 if (_battleChronicleWindow?.AppWindow is not null && CurrentRole is not null)
                 {
@@ -104,7 +111,6 @@ public sealed partial class GameRecordPage : PageBase
         }
         catch { }
         CurrentRole = null;
-        GameRoleList = null!;
         _battleChronicleWindow = null;
         _mapToolWindow = null;
     }
@@ -483,24 +489,24 @@ public sealed partial class GameRecordPage : PageBase
     }
 
 
-    public List<GameRecordRole> GameRoleList { get; set => SetProperty(ref field, value); }
-
 
     public string AvatarUrl => !string.IsNullOrWhiteSpace(CurrentRole?.HeadIcon) ? CurrentRole.HeadIcon : $"ms-appx:///Assets/Image/icon_{(CurrentGameBiz.IsGlobalServer() ? "hoyolab" : "hyperion")}.png";
 
 
-    private void LoadGameRoles(GameRecordRole? role = null)
+    /// <summary>
+    /// 从账号中心当前选中的通行证账号取这个游戏的角色。工具箱页不再自己维护账号列表，
+    /// 切号统一走账号中心；账号在这个游戏没有角色时页面保持未登录状态。
+    /// </summary>
+    private void LoadGameRoles()
     {
         try
         {
-            if (role != null)
+            GameRecordRole? role = _passportAccountService.GetAccountCenterGameRole(CurrentGameBiz);
+            if (role is not null)
             {
                 AppConfig.SetLastSelectGameRecordRole(CurrentGameBiz, role.Uid);
             }
-            role ??= GameRecordRoleService.GetLastSelectGameRecordRoleOrTheFirstOne(CurrentGameBiz);
-            var list = GameRecordRoleService.GetGameRoles(CurrentGameBiz);
-            CurrentRole = role ?? list.FirstOrDefault();
-            GameRoleList = list;
+            CurrentRole = role;
         }
         catch (Exception ex)
         {
@@ -584,41 +590,10 @@ public sealed partial class GameRecordPage : PageBase
     }
 
 
-    [RelayCommand]
-    private async Task UpdateGameRolesCookieAsync()
-    {
-        try
-        {
-            if (GameRoleList is null)
-            {
-                return;
-            }
-            var aids = GameRoleList.Select(x => x.Aid).Distinct().ToList();
-            await Parallel.ForEachAsync(aids, UnloadCancellationToken, async (aid, token) =>
-            {
-                try
-                {
-                    var passport = PassportService.GetPassportUserInfo(aid);
-                    if (passport is null || passport.ErrorType is not PassportErrorType.Success)
-                    {
-                        return;
-                    }
-                    await _gameRecordService.UpdateGameRolesByPassportAsync(passport, token);
-                }
-                catch (Exception ex)
-                {
-                    _logger.LogError(ex, "UpdateGameRolesCookieAsync");
-                }
-            });
-            LoadGameRoles();
-        }
-        catch (Exception ex)
-        {
-            _logger.LogError(ex, "UpdateGameRolesCookieAsync");
-        }
-    }
 
-
+    /// <summary>
+    /// 未登录时从账号中心登录；登录成功后账号中心会切到新账号，这里跟着重新取角色。
+    /// </summary>
     [RelayCommand]
     private async Task LoginAsync()
     {
@@ -627,43 +602,13 @@ public sealed partial class GameRecordPage : PageBase
             var model = await MainView.Current.HypLoginAsync();
             if (model is not null)
             {
-                var role = GameRecordRoleService.GetGameRoles(CurrentGameBiz).FirstOrDefault(x => x.Aid == model.Aid);
-                LoadGameRoles(role);
+                LoadGameRoles();
+                await UpdateSelectedGameRoleAsync();
             }
         }
         catch (Exception ex)
         {
             _logger.LogError($"Login failed: {ex}");
-        }
-    }
-
-
-
-    private void ListView_GameRoles_SelectionChanged(object sender, SelectionChangedEventArgs e)
-    {
-        if (e.AddedItems.FirstOrDefault() is GameRecordRole role)
-        {
-            CurrentRole = role;
-            AppConfig.SetLastSelectGameRecordRole(CurrentGameBiz, role.Uid);
-        }
-    }
-
-
-    private void MenuFlyoutItem_DeleteGameRole_Click(object sender, RoutedEventArgs e)
-    {
-        GameRecordRole? gameRole = null;
-        try
-        {
-            if (sender is FrameworkElement { Tag: GameRecordRole role })
-            {
-                gameRole = role;
-                GameRecordRoleService.DeleteGameRole(role);
-                LoadGameRoles();
-            }
-        }
-        catch (Exception ex)
-        {
-            _logger.LogError(ex, "Delete game role ({gameBiz}, {uid}).", gameRole?.GameBiz, gameRole?.Uid);
         }
     }
 

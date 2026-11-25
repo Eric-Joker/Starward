@@ -1,13 +1,15 @@
-﻿using CommunityToolkit.Mvvm.ComponentModel;
+using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
 using CommunityToolkit.Mvvm.Messaging;
 using Microsoft.Extensions.Logging;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
+using Microsoft.UI.Xaml.Input;
 using Microsoft.UI.Xaml.Media.Animation;
 using NuGet.Versioning;
 using Starward.Core;
 using Starward.Core.HoYoPlay;
+using Starward.Features.Account;
 using Starward.Features.Gacha;
 using Starward.Features.GameLauncher;
 using Starward.Features.GamepadControl;
@@ -99,6 +101,7 @@ public sealed partial class MainView : UserControl
         CheckSystemProxy();
         HotkeyManager.InitializeHotkey(this.XamlRoot.GetWindowHandle());
         _ = CheckUpdateOrShowRecentUpdateContentAsync();
+
         if (AppConfig.EnableGamepadController)
         {
             await Task.Delay(1000);
@@ -464,6 +467,7 @@ public sealed partial class MainView : UserControl
             {
                 _ = _windowsDeviceFpService.InitializeDeviceFpAsync(CurrentLauncherConfig.Region);
                 PassportUsers = new(PassportService.GetPassportUserInfos(CurrentLauncherConfig.Region));
+                ApplyPassportUserOrder();
                 if (PassportUsers.Count > 0)
                 {
                     CurrentPassportUser = PassportUsers.FirstOrDefault(x => x.Aid == AppConfig.GetLastPassportUserAid(CurrentLauncherConfig.Region));
@@ -499,6 +503,9 @@ public sealed partial class MainView : UserControl
         if (value is not null)
         {
             AppConfig.SetLastPassportUserAid(value.Region, value.Aid);
+            // 账号中心切到哪个账号，首页的米游社工具（体力 / 签到等）就用哪个账号；
+            // 这个「当前通行证账号」不再跟着启动页的游戏账号切换器走。
+            AppConfig.GetService<PassportAccountService>().UseAccountCenterAccount(value.Region, value.Aid, value.Mid);
         }
     }
 
@@ -517,21 +524,15 @@ public sealed partial class MainView : UserControl
                 }.LoginAsync();
                 if (model is not null)
                 {
-                    PassportUsers ??= new();
-                    if (PassportUsers.FirstOrDefault(x => x.Aid == model.Aid) is PassportUserInfoModel oldModel)
-                    {
-                        int index = PassportUsers.IndexOf(oldModel);
-                        PassportUsers.Remove(oldModel);
-                        PassportUsers.Insert(index, model);
-                    }
-                    else
-                    {
-                        PassportUsers.Add(model);
-                    }
+                    AddPassportUser(model);
                     CurrentPassportUser = model;
                     UpdateHypFlyoutLayout();
                     PassportService.SavePassportUserInfo(model);
                     MainWindow.Current.Show();
+                    // 统一账号模型：HYP 登录得到的账号同时放进账号池（国际服账号也支持），
+                    // 启动页自动登录和米游社工具箱都从账号池取账号。
+                    await AppConfig.GetService<PassportAccountService>().ImportPassportUserInfoAsync(model);
+                    WeakReferenceMessenger.Default.Send(new PassportAccountChangedMessage(true));
                     await AppConfig.GetService<GameRecordRoleService>().UpdateGameRolesByPassportAsync(model);
                     return model;
                 }
@@ -545,6 +546,158 @@ public sealed partial class MainView : UserControl
         return null;
     }
 
+
+    /// <summary>
+    /// 把登录 / 导入得到的账号放进账号列表：已经存在时在原位置替换，否则追加到末尾。
+    /// </summary>
+    private void AddPassportUser(PassportUserInfoModel model)
+    {
+        PassportUsers ??= new();
+        if (PassportUsers.FirstOrDefault(x => x.Aid == model.Aid) is PassportUserInfoModel oldModel)
+        {
+            int index = PassportUsers.IndexOf(oldModel);
+            PassportUsers.Remove(oldModel);
+            PassportUsers.Insert(index, model);
+        }
+        else
+        {
+            PassportUsers.Add(model);
+        }
+    }
+
+
+
+    #region 右键「添加账号」走 main 的 Cookie 导入登录
+
+
+    /// <summary>
+    /// 右键「+」：打开 main 原来的 Cookie / 令牌导入登录。
+    /// 单击仍然是上游的 HYP 网页登录，右键只是额外的入口。
+    /// <para>
+    /// 之前用的是长按（Holding）：触屏 / 触控板以外的设备（尤其鼠标）基本触发不了，
+    /// 改成右键后各种输入设备都能用。
+    /// </para>
+    /// </summary>
+    private void Button_HypAddAccount_RightTapped(object sender, RightTappedRoutedEventArgs e)
+    {
+        // 别再让右键继续冒泡成上下文菜单或触发按钮的 Click。
+        e.Handled = true;
+        _ = ShowCookieImportDialogAsync();
+    }
+
+
+    private async void Button_HypAddAccount_Click(object sender, RoutedEventArgs e)
+    {
+        await HypLoginAsync();
+    }
+
+
+    private async Task ShowCookieImportDialogAsync()
+    {
+        try
+        {
+            var dialog = new PassportCookieImportDialog { XamlRoot = this.XamlRoot };
+            // 导入成功后对话框会自己 Hide()，ShowAsync 的返回值不一定是 Primary，只认导入结果。
+            _ = await dialog.ShowAsync();
+            if (dialog.LoginModel is PassportUserInfoModel model)
+            {
+                AddPassportUser(model);
+                CurrentPassportUser = model;
+                UpdateHypFlyoutLayout();
+                // 账号池、上游账号表、工具箱 Cookie 在导入流程（ImportStokenAsync）里已经全部写好了，
+                // 这里不能再走一遍 ImportPassportUserInfoAsync：它会用一份不含派生令牌的令牌集合
+                // 覆盖刚登录好的记录，让账号池退回到「只有 SToken」的状态。
+                WeakReferenceMessenger.Default.Send(new PassportAccountChangedMessage(true));
+                try
+                {
+                    // 上游这里用 SToken 走 getGameRolesByStoken 拉角色，浏览器导出的 SToken 不一定会被
+                    // 这个接口接受（实测返回 -100 登录状态失效）。角色在导入时已经按工具箱 Cookie 同步过，
+                    // 这一步失败不能算登录失败，否则登录成功也会弹一条「登录失败」。
+                    await AppConfig.GetService<GameRecordRoleService>().UpdateGameRolesByPassportAsync(model);
+                }
+                catch (miHoYoApiException ex)
+                {
+                    _logger.LogWarning(ex, "Refresh the game roles of the imported passport account (aid: {aid})", model.Aid);
+                }
+            }
+        }
+        catch (Exception ex)
+        {
+            _logger.LogError(ex, "Import passport cookie");
+            InAppToast.MainWindow?.Error(ex, Lang.MainView_LoginFailed);
+        }
+    }
+
+
+    #endregion
+
+
+
+    #region 账号列表拖动排序
+
+
+    /// <summary>
+    /// 按保存下来的顺序重排账号列表；没有记录过顺序的账号保持数据库返回的相对顺序排在后面。
+    /// 账号中心（上游 HYP 浮窗）里的列表和 main 的账号中心一样支持拖动排序。
+    /// </summary>
+    private void ApplyPassportUserOrder()
+    {
+        try
+        {
+            if (PassportUsers is null || CurrentLauncherConfig is null)
+            {
+                return;
+            }
+            string? order = AppConfig.GetPassportUserOrder(CurrentLauncherConfig.Region);
+            if (string.IsNullOrWhiteSpace(order))
+            {
+                return;
+            }
+            var aids = order.Split(',', StringSplitOptions.RemoveEmptyEntries)
+                            .Select(x => long.TryParse(x, out long aid) ? aid : 0)
+                            .Where(x => x > 0)
+                            .ToList();
+            if (aids.Count == 0)
+            {
+                return;
+            }
+            var ordered = new List<PassportUserInfoModel>(PassportUsers.Count);
+            foreach (long aid in aids)
+            {
+                if (PassportUsers.FirstOrDefault(x => x.Aid == aid) is PassportUserInfoModel model && !ordered.Contains(model))
+                {
+                    ordered.Add(model);
+                }
+            }
+            ordered.AddRange(PassportUsers.Where(x => !ordered.Contains(x)));
+            PassportUsers = new(ordered);
+        }
+        catch (Exception ex)
+        {
+            _logger.LogError(ex, "Apply passport user order");
+        }
+    }
+
+
+    /// <summary>拖动排序结束后把顺序保存下来（按服务器区域各存一份）。</summary>
+    private void ListView_HypAccunt_DragItemsCompleted(ListViewBase sender, DragItemsCompletedEventArgs args)
+    {
+        try
+        {
+            if (PassportUsers is null || CurrentLauncherConfig is null || PassportUsers.Count == 0)
+            {
+                return;
+            }
+            AppConfig.SetPassportUserOrder(CurrentLauncherConfig.Region, string.Join(',', PassportUsers.Select(x => x.Aid)));
+        }
+        catch (Exception ex)
+        {
+            _logger.LogError(ex, "Save passport user order");
+        }
+    }
+
+
+    #endregion
 
     private void Button_HypLogout_Click(object sender, RoutedEventArgs e)
     {
@@ -643,3 +796,5 @@ file static class BoolToVisibilityExtension
     }
 
 }
+
+
