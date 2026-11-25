@@ -26,6 +26,7 @@ using Starward.Features.GameAccount;
 using Starward.Features.GameInstall;
 using Starward.Features.GameLauncher;
 using Starward.Features.GameRecord;
+using Starward.Features.GameRecord.AutoRefresh;
 using Starward.Features.GameRecord.BH3;
 using Starward.Features.GameRecord.DailyNote.Notify;
 using Starward.Features.GameRecord.SignIn;
@@ -144,6 +145,9 @@ public static partial class AppConfig
         sc.AddSingleton<HoyolabSignInClient>();
         sc.AddSingleton<SignInService>();
         sc.AddSingleton<AutoSignInService>();
+
+        // 战绩自动更新：常驻循环由托盘窗口驱动，配置面板与错误弹窗直接取服务。
+        sc.AddSingleton<AutoRecordRefreshService>();
 
         sc.AddSingleton<WindowsDeviceFpService>();
 
