@@ -1,4 +1,4 @@
-﻿using Dapper;
+using Dapper;
 using Starward.Core.HoYoPlay;
 using Starward.Features.Database;
 using System.Collections.Generic;
@@ -28,6 +28,17 @@ public class GameEntryService
     {
         using var dapper = DatabaseService.CreateConnection();
         return dapper.Query<GameEntry>("SELECT * FROM GameEntry WHERE InstallPath IS NOT NULL ORDER BY GameBiz, LauncherId;").ToList();
+    }
+
+
+    /// <summary>
+    /// 已安装的区服，按固定区服选择器的顺序（<see cref="GameEntry.PinnedOrder"/>）排列，
+    /// 没有固定的区服排在固定区服之后。托盘菜单用这个顺序，和启动器顶部的区服选择器保持一致。
+    /// </summary>
+    public static List<GameEntry> GetInstalledEntriesInPinnedOrder()
+    {
+        using var dapper = DatabaseService.CreateConnection();
+        return dapper.Query<GameEntry>("SELECT * FROM GameEntry WHERE InstallPath IS NOT NULL ORDER BY (IsPinned > 0) DESC, PinnedOrder, GameBiz, LauncherId;").ToList();
     }
 
 
