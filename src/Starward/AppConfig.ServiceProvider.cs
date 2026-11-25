@@ -147,8 +147,6 @@ public static partial class AppConfig
         sc.AddSingleton<WidgetDataService>();
 
         sc.AddSingleton<ScreenCaptureService>();
-
-        sc.AddHttpClient<LogUploadClient>().ConfigStarwardHttpClient();
     }
 
 
