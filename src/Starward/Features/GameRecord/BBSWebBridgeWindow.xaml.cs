@@ -135,6 +135,10 @@ public sealed partial class BBSWebBridgeWindow : WindowBase
     private readonly Dictionary<string, string> cookieDic = new();
 
 
+    /// <summary>内嵌 WebView2 已关闭，后续初始化与加载全部中止。</summary>
+    private bool _webviewClosed;
+
+
 
     private GameBiz CurrentGameBiz => new(CurrentRole?.GameBiz);
 
@@ -145,7 +149,7 @@ public sealed partial class BBSWebBridgeWindow : WindowBase
     {
         try
         {
-            if (initialized)
+            if (_webviewClosed || initialized)
             {
                 return;
             }
@@ -164,6 +168,10 @@ public sealed partial class BBSWebBridgeWindow : WindowBase
                     _logger.LogWarning(ex, "WebView2 is busy, retrying ({Attempt})", attempt + 1);
                     await Task.Delay(300 * (attempt + 1));
                 }
+            }
+            if (WebView2Helper.CloseIfRequested(webview2, _webviewClosed))
+            {
+                return;
             }
             var coreWebView2 = webview2.CoreWebView2;
             coreWebView2.Settings.UserAgent = CurrentGameBiz.IsChinaServer() ? GameRecordClientBase.HyperionUAContent : GameRecordClientBase.HoyolabUAContent;
@@ -192,6 +200,10 @@ public sealed partial class BBSWebBridgeWindow : WindowBase
     {
         try
         {
+            if (_webviewClosed)
+            {
+                return;
+            }
             if (string.IsNullOrWhiteSpace(WebUrl))
             {
                 return;
@@ -203,6 +215,10 @@ public sealed partial class BBSWebBridgeWindow : WindowBase
             }
 
             await InitializeWebViewAsync();
+            if (_webviewClosed)
+            {
+                return;
+            }
 
             _androidDeviceInfo = await AppConfig.GetService<GameRecordRoleService>().GetDeviceInfoAsync(CurrentGameBiz.IsChinaServer() ? ServerRegion.miHoYo : ServerRegion.HoYoverse);
 
@@ -218,6 +234,10 @@ public sealed partial class BBSWebBridgeWindow : WindowBase
                 }
 
                 await Task.Delay(60);
+                if (_webviewClosed)
+                {
+                    return;
+                }
                 ParseCookie();
                 string cookieDomain = GetCookieDomain(uri);
                 foreach (var cookie in cookieDic)
@@ -802,6 +822,7 @@ public sealed partial class BBSWebBridgeWindow : WindowBase
     {
         try
         {
+            _webviewClosed = true;
             this.Closed -= BBSWebBridgeWindow_Closed;
             Button_SaveScreenshot.Click -= Button_SaveScreenshot_Click;
             Button_CopyScreenshot.Click -= Button_CopyScreenshot_Click;
