@@ -1,4 +1,4 @@
-﻿using Microsoft.Extensions.Logging;
+using Microsoft.Extensions.Logging;
 using Starward.Core;
 using Starward.Core.Blackboard;
 using Starward.Core.HoYoPlay;
@@ -446,7 +446,8 @@ internal partial class FavorWallpaperService
             return null;
         }
         string picked = candidates[Random.Shared.Next(candidates.Count)];
-        // 和 SetAsCustomBackgroundAsync 一样写进当前预设。
+        // 与 SetAsCustomBackgroundAsync 同样三连：bg_ 不跟着改的话，
+        // GetSuggestedGameBackgroundAsync 会认为自定义背景已过期而回落到官方背景。
         GameLaunchProfileStore.SetCurrentCustomBackground(gameId, picked);
         _logger.LogInformation("Random wallpaper {Name} applied for {GameBiz}", picked, gameId.GameBiz);
         return picked;
