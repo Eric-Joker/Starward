@@ -98,19 +98,19 @@ public sealed partial class GameLauncherPage : PageBase
 
 
     /// <summary>
-    /// 当前区服选中的启动预设。启动参数、DX12、自动登录、自定义背景都跟着它走。
+    /// 当前游戏选中的启动预设。启动参数、DX12、自动登录、自定义背景都跟着它走。
     /// </summary>
     private GameLaunchProfile CurrentLaunchProfile => GameLaunchProfileStore.GetCurrentProfile(CurrentGameId);
 
 
     /// <summary>
-    /// 当前预设的显示名称。显示为「开始游戏」主文案右下角的那行灰色小字，区服只有一个预设时为 null。
+    /// 当前预设的显示名称。显示为「开始游戏」主文案右下角的那行灰色小字，游戏只有一个预设时为 null。
     /// </summary>
     public string? CurrentLaunchProfileName { get; set => SetProperty(ref field, value); }
 
 
     /// <summary>
-    /// 只有该区服不止一个预设时才显示当前预设名。
+    /// 只有该游戏不止一个预设时才显示当前预设名。
     /// </summary>
     public bool IsLaunchProfileNameVisible { get; set => SetProperty(ref field, value); }
 
@@ -1085,9 +1085,7 @@ public sealed partial class GameLauncherPage : PageBase
                 {
                     return;
                 }
-                CurrentLaunchProfile.CustomBg = name;
-                GameLaunchProfileStore.Save(CurrentGameId);
-                AppConfig.SetCustomBg(CurrentGameId, name);
+                GameLaunchProfileStore.SetCurrentCustomBackground(CurrentGameId, name);
                 await AppBackground.Current.UpdateBackgroundAsync();
             }
         }

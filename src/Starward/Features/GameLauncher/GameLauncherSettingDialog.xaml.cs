@@ -488,7 +488,7 @@ public sealed partial class GameLauncherSettingDialog : ContentDialogBase
 
 
     /// <summary>
-    /// 当前区服选中的启动预设。启动参数、DX12、自定义启动程序、自定义背景都改这个预设。
+    /// 当前游戏选中的启动预设。启动参数、DX12、自定义启动程序、自定义背景都改这个预设。
     /// </summary>
     private GameLaunchProfile CurrentLaunchProfile => GameLaunchProfileStore.GetCurrentProfile(CurrentGameId);
 
@@ -713,7 +713,7 @@ public sealed partial class GameLauncherSettingDialog : ContentDialogBase
         try
         {
             GameLaunchProfile profile = CurrentLaunchProfile;
-            CustomBg = profile.CustomBg ?? AppConfig.GetCustomBg(CurrentGameId);
+            CustomBg = profile.CustomBg;
         }
         catch { }
     }
@@ -735,10 +735,8 @@ public sealed partial class GameLauncherSettingDialog : ContentDialogBase
                 return;
             }
             CustomBg = name;
-            // 自定义背景属于启动预设：写进当前预设，切换预设时背景跟着换
-            CurrentLaunchProfile.CustomBg = name;
-            GameLaunchProfileStore.Save(CurrentGameId);
-            AppConfig.SetCustomBg(CurrentGameId, name);
+            // 自定义背景属于启动预设：写进当前预设（唯一 owner），切换预设时背景跟着换
+            GameLaunchProfileStore.SetCurrentCustomBackground(CurrentGameId, name);
             await AppBackground.Current.UpdateBackgroundAsync();
         }
         catch (COMException ex)
@@ -781,9 +779,7 @@ public sealed partial class GameLauncherSettingDialog : ContentDialogBase
     private void DeleteCustomBg()
     {
         CustomBg = null;
-        CurrentLaunchProfile.CustomBg = null;
-        GameLaunchProfileStore.Save(CurrentGameId);
-        AppConfig.SetCustomBg(CurrentGameId, null);
+        GameLaunchProfileStore.SetCurrentCustomBackground(CurrentGameId, null);
         _ = AppBackground.Current.UpdateBackgroundAsync();
     }
 

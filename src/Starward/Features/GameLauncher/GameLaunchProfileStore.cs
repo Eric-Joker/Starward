@@ -15,9 +15,13 @@ namespace Starward.Features.GameLauncher;
 /// <summary>
 /// 启动预设的读写入口。每个游戏一份有序的预设列表，序列化成 JSON 存在 Setting 表的单个键里。
 /// <para>
-/// 键名：<c>launch_profiles_{归属}</c>。官方内置渠道（官方、B 服等）一个区服的所有 GameId 共用一份，
-/// 归属就是 <see cref="GameBiz"/>；用户自己添加的渠道（测试服等）按 GameId 各存一份。同一个区服可能
-/// 同时有正式服和测试服两个渠道（国服绝区零的 biz 都是 nap_cn），不分开的话新渠道会直接沿用正式服的预设。
+/// 预设按「游戏入口」归属，键名是 <c>launch_profiles_{归属}</c>。官方内置渠道（官方、B 服等）一个区服的
+/// 所有 GameId 共用一份，归属就是 <see cref="GameBiz"/>，键名和以前的版本完全一样；用户自己添加的渠道
+/// （测试服等）除了区服还要区分是哪个 GameId，归属是 <see cref="GameId"/>，见 <see cref="GetProfilesScope"/>。
+/// 同一个区服可能同时有正式服和测试服两个渠道（国服绝区零的 biz 都是 nap_cn），不分开的话新渠道会直接
+/// 沿用正式服的预设列表。
+/// </para>
+/// <para>
 /// 每个归属还记一个 <c>current_launch_profile_{归属}</c>，保存当前选中的预设（内部名），
 /// 见 <see cref="GetCurrentProfileId"/>。
 /// </para>
@@ -74,8 +78,12 @@ public static class GameLaunchProfileStore
 
 
     /// <summary>
-    /// 这个游戏是不是来自用户自己添加的渠道。渠道是否可编辑正好就是「是不是用户自己添加的」的判断依据，
-    /// 见 <see cref="LauncherConfigModel.Editable"/>。
+    /// 这个游戏是不是来自用户自己添加的渠道。
+    /// <para>
+    /// 内置渠道（官方、B 服等）一个区服的 GameId 和预设由游戏本身决定，沿用区服级的键；自己添加的渠道
+    /// （测试服等）可能和正式服共用一个 biz，甚至以后改个参数就是另一个包体，只能按 GameId 分开存。
+    /// 渠道是否可编辑正好就是「是不是用户自己添加的」的判断依据，见 <see cref="LauncherConfigModel.Editable"/>。
+    /// </para>
     /// </summary>
     /// <param name="gameId">游戏。</param>
     /// <returns>来自自己添加的渠道时返回 <see langword="true"/>。</returns>
@@ -92,6 +100,7 @@ public static class GameLaunchProfileStore
             return false;
         }
     }
+
 
 
 
@@ -115,6 +124,8 @@ public static class GameLaunchProfileStore
             Normalize(profiles);
             ResetMisSeededDX12(gameId, profiles);
             Save(gameId, profiles);
+            // 预设是这些配置唯一的 owner：写回成功后把旧键里的同份数据删掉（只在第一次读取该游戏时执行）。
+            DeleteLegacySettings(gameId);
             return profiles;
         }
     }
@@ -319,6 +330,52 @@ public static class GameLaunchProfileStore
         catch
         {
             // 预设存储不可用时只影响背景，不影响调用方。
+        }
+    }
+
+
+
+
+    /// <summary>
+    /// 预设已经保存到设置键之后，把同一份数据在旧键里的副本删掉：
+    /// 0.19 上游按 GameId 存的单套启动配置、main 的全局自定义背景开关。
+    /// <para>
+    /// 这些配置现在只有启动预设一个 owner：旧键只在迁移时读一次，之后不再写，
+    /// 留着第二份的话两边迟早会对不上（改预设不会改旧键）。
+    /// </para>
+    /// <para>
+    /// 只处理内置渠道：自己添加的渠道按游戏单独存预设，不会播种区服级的旧键，
+    /// 不能替正式服把它们删掉。
+    /// </para>
+    /// </summary>
+    private static void DeleteLegacySettings(GameId gameId)
+    {
+        if (IsIndependentChannel(gameId))
+        {
+            return;
+        }
+        GameBiz gameBiz = gameId.GameBiz;
+        try
+        {
+            // 按区服删：崩坏三国际服一个区服对应多个 GameId（不同地区），旧配置只迁标准那个，
+            // 其余地区的旧值不会再被读到，留着只会是永远不同步的第二份。
+            DatabaseService.DeleteSettingsForGameBiz(gameBiz,
+                "StartArgument",
+                "EnableThirdPartyTool",
+                "ThirdPartyToolPath",
+                "EnableDX12",
+                "CustomBg",
+                "Bg",
+                "EnableCustomBg",
+                "UsePopupWindow");
+            if (!string.IsNullOrWhiteSpace(gameBiz.Value))
+            {
+                DatabaseService.DeleteSettings($"enable_custom_bg_{gameBiz.Value}");
+            }
+        }
+        catch
+        {
+            // 旧键清理失败不影响预设本身，下次读取还会再试。
         }
     }
 
@@ -616,25 +673,14 @@ public static class GameLaunchProfileStore
     }
 
 
-    /// <summary>
-    /// main 里按游戏保存的自动登录开关（<c>EnableAuthTicketLogin_{GameBiz}</c>，游戏设置页改过才有这一行）。
-    /// </summary>
-    /// <param name="gameBiz">游戏区服。</param>
-    /// <returns>旧版本里这个游戏的值；没记过时返回 <see langword="null"/>。</returns>
-    private static bool? GetLegacyEnableAuthTicketLogin(GameBiz gameBiz)
-    {
-        if (string.IsNullOrWhiteSpace(gameBiz.Value))
-        {
-            return null;
-        }
-        return AppConfig.GetValue<bool?>(null, $"EnableAuthTicketLogin_{gameBiz.Value}", "");
-    }
-
-
 
     /// <summary>
-    /// 迁移旧配置时用的游戏 ID：内置渠道取该区服的标准 GameId（崩坏三国际服一个区服对应多个 GameId，
-    /// 只取标准那个），自己添加的渠道直接用这个游戏自己的 GameId，0.19 的旧配置本来就是按 GameId 存的。
+    /// 迁移旧配置时用的游戏 ID。
+    /// <para>
+    /// 内置渠道取该区服的标准 GameId：崩坏三国际服一个区服对应多个 GameId（不同国家/地区），
+    /// 旧配置只迁标准那个，其余地区 GameId 上的旧值不会迁移（0.19 的启动器 UI 也只展示标准那个区服）。
+    /// 自己添加的渠道直接用这个游戏自己的 GameId，0.19 的旧配置本来就是按 GameId 存的。
+    /// </para>
     /// </summary>
     /// <param name="gameId">游戏。</param>
     /// <returns>读旧配置时用的 GameId。</returns>
@@ -648,41 +694,18 @@ public static class GameLaunchProfileStore
     }
 
 
-
     /// <summary>
-    /// 修正上一版迁移误播种的 DX12：那版把「没有记录」的三态读成了 <see langword="false"/>，
-    /// 于是每个游戏的预设都变成「显式 DX11」。这里把「存储里根本没有这个游戏的 EnableDX12 行」
-    /// 那种 false 还原成 null（跟随游戏默认），已经有记录的保持不动。
-    /// <para>
-    /// 只处理内置渠道：自己添加的渠道的预设是新造的，没有经历过那次误播种。
-    /// </para>
+    /// main 里按游戏保存的自动登录开关（<c>EnableAuthTicketLogin_{GameBiz}</c>，游戏设置页改过才有这一行）。
     /// </summary>
-    private static void ResetMisSeededDX12(GameId gameId, List<GameLaunchProfile> profiles)
+    /// <param name="gameBiz">游戏区服。</param>
+    /// <returns>旧版本里这个游戏的值；没记过时返回 <see langword="null"/>。</returns>
+    private static bool? GetLegacyEnableAuthTicketLogin(GameBiz gameBiz)
     {
-        if (IsIndependentChannel(gameId))
+        if (string.IsNullOrWhiteSpace(gameBiz.Value))
         {
-            return;
+            return null;
         }
-        try
-        {
-            GameId? legacyGameId = AppConfig.GetLegacyGameId(gameId.GameBiz);
-            if (legacyGameId is null)
-            {
-                return;
-            }
-            if (AppConfig.GetValue<bool?>(null, "EnableDX12", legacyGameId.ToString()) is not null)
-            {
-                return;
-            }
-            foreach (GameLaunchProfile profile in profiles)
-            {
-                if (profile.EnableDX12 is false)
-                {
-                    profile.EnableDX12 = null;
-                }
-            }
-        }
-        catch { }
+        return AppConfig.GetValue<bool?>(null, $"EnableAuthTicketLogin_{gameBiz.Value}", "");
     }
 
 
@@ -752,17 +775,24 @@ public static class GameLaunchProfileStore
     /// 修正上一版迁移误播种的 DX12：那版把「没有记录」的三态读成了 <see langword="false"/>，
     /// 于是每个游戏的预设都变成「显式 DX11」。这里把「存储里根本没有这个游戏的 EnableDX12 行」
     /// 那种 false 还原成 null（跟随游戏默认），已经有记录的保持不动。
+    /// <para>
+    /// 只处理内置渠道：自己添加的渠道的预设是新造的，没有经历过那次误播种。
+    /// </para>
     /// </summary>
-    private static void ResetMisSeededDX12(GameBiz gameBiz, List<GameLaunchProfile> profiles)
+    private static void ResetMisSeededDX12(GameId gameId, List<GameLaunchProfile> profiles)
     {
+        if (IsIndependentChannel(gameId))
+        {
+            return;
+        }
         try
         {
-            GameId? gameId = AppConfig.GetLegacyGameId(gameBiz);
-            if (gameId is null)
+            GameId? legacyGameId = AppConfig.GetLegacyGameId(gameId.GameBiz);
+            if (legacyGameId is null)
             {
                 return;
             }
-            if (AppConfig.GetValue<bool?>(null, "EnableDX12", gameId.ToString()) is not null)
+            if (AppConfig.GetValue<bool?>(null, "EnableDX12", legacyGameId.ToString()) is not null)
             {
                 return;
             }
