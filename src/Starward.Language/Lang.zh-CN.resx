@@ -3330,7 +3330,7 @@
     <value>自动签到</value>
   </data>
   <data name="SignInButton_AutoSignInHint" xml:space="preserve">
-    <value>每个游戏的自动签到相互独立。启动后会先签一轮，软件常驻期间每天刷新后再签</value>
+    <value>每个账号的自动签到相互独立。启动后会先签一轮，软件常驻期间每天刷新后再签</value>
   </data>
   <data name="SignInButton_SignInSucceeded" xml:space="preserve">
     <value>签到成功，奖励已领取</value>

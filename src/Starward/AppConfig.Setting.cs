@@ -792,18 +792,24 @@ public static partial class AppConfig
 
 
     /// <summary>
-    /// 该游戏是否每日自动签到（启动后静默签一轮，常驻期间跨日再签）。默认关闭，要用户在签到浮窗里打开。
+    /// 该通行证账号在该游戏是否每日自动签到（启动后静默签一轮，常驻期间跨日再签）。
+    /// 默认关闭，要用户在签到浮窗里逐个账号打开；同一游戏的不同账号互不影响。
     /// <para>国服与 B 服共用同一个键，读写前会先把 bilibili 区服归一化到国服。</para>
     /// </summary>
-    public static bool GetAutoSignInEnabled(GameBiz gameBiz)
+    /// <param name="gameBiz">游戏业务线（已归一化）。</param>
+    /// <param name="accountId">通行证账号 ID（Cookie 里的 account_id）。</param>
+    public static bool GetAutoSignInEnabled(GameBiz gameBiz, long accountId)
     {
-        return GetValue(false, $"auto_sign_in_enabled_{gameBiz}");
+        return accountId > 0 && GetValue(false, $"auto_sign_in_enabled_{gameBiz.Value}_{accountId}");
     }
 
 
-    public static void SetAutoSignInEnabled(GameBiz gameBiz, bool value)
+    public static void SetAutoSignInEnabled(GameBiz gameBiz, long accountId, bool value)
     {
-        SetValue(value, $"auto_sign_in_enabled_{gameBiz}");
+        if (accountId > 0)
+        {
+            SetValue(value, $"auto_sign_in_enabled_{gameBiz.Value}_{accountId}");
+        }
     }
 
 
