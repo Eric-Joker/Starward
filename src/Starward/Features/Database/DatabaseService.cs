@@ -117,6 +117,8 @@ internal static class DatabaseService
             // 旧配置键清理（同样可重复执行）：这些数据已经搬进启动预设 / 其它表，旧键只会在迁移时读一次，
             // 留着就等于同一份数据有两个 owner，改一个另一个不会变。
             LegacySettingCleanup.Migrate(con);
+            // 自动签到开关从「按游戏」改成「按账号 + 游戏」（同样可重复执行）：旧值展开到库里已有角色的每个账号。
+            AutoSignInSettingMigration.Migrate(con);
         }
     }
 

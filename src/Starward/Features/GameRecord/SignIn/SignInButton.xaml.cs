@@ -149,6 +149,9 @@ public sealed partial class SignInButton : UserControl
 
     private bool _autoSignInEnabled;
 
+    /// <summary>当前角色所属的通行证账号 ID，自动签到开关按「游戏 + 账号」存。</summary>
+    private long _signInAccountId;
+
     /// <summary>
     /// 当前游戏的自动签到开关，双向绑定 ToggleSwitch。
     /// </summary>
@@ -157,9 +160,9 @@ public sealed partial class SignInButton : UserControl
         get => _autoSignInEnabled;
         set
         {
-            if (SetProperty(ref _autoSignInEnabled, value) && !string.IsNullOrEmpty(_signInGameBiz.Value))
+            if (SetProperty(ref _autoSignInEnabled, value) && !string.IsNullOrEmpty(_signInGameBiz.Value) && _signInAccountId > 0)
             {
-                _autoSignInService.SetEnabled(_signInGameBiz, value);
+                _autoSignInService.SetEnabled(_signInGameBiz, _signInAccountId, value);
                 if (value)
                 {
                     _autoSignInService.RequestImmediateCheck();
@@ -208,12 +211,9 @@ public sealed partial class SignInButton : UserControl
                 this.Visibility = Visibility.Collapsed;
                 return;
             }
-            // 自动签到开关按游戏区分：切换游戏时同步开关状态（直接写字段，避免把读到的值回写设置）
             GameBiz signInBiz = SignInGameSupport.Normalize(gameBiz);
             _signInGameBiz = signInBiz;
             OnPropertyChanged(nameof(SignInIcon));
-            _autoSignInEnabled = _autoSignInService.IsEnabled(signInBiz);
-            OnPropertyChanged(nameof(AutoSignInEnabled));
             // 角色统一按账号解析：国服跟着当前通行证账号走，国际服 / B 服沿用最近选择的角色
             // （B 服的角色由账号池服务折算到同名国服区服上）。
             GameRecordRole = _passportAccountService.GetAccountCenterGameRole(CurrentGameId.GameBiz);
@@ -222,6 +222,11 @@ public sealed partial class SignInButton : UserControl
                 this.Visibility = Visibility.Collapsed;
                 return;
             }
+            // 自动签到开关按「游戏 + 通行证账号」区分：换游戏 / 换账号时同步显示那个账号自己的开关状态
+            // （直接写字段，避免把读到的值回写设置）。
+            _signInAccountId = AutoSignInService.GetRoleAccountId(GameRecordRole);
+            _autoSignInEnabled = _autoSignInService.IsEnabled(signInBiz, _signInAccountId);
+            OnPropertyChanged(nameof(AutoSignInEnabled));
             this.Visibility = Visibility.Visible;
             _statusLoaded = false;
             ErrorMessage = null;
