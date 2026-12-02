@@ -3389,7 +3389,7 @@ After retrieving the data, you can save it to the database in any language or ex
     <value>Auto check-in</value>
   </data>
   <data name="SignInButton_AutoSignInHint" xml:space="preserve">
-    <value>Auto check-in is independent for each game. Starward checks in shortly after launch, and again after the daily reset while it stays running</value>
+    <value>Auto check-in is independent for each account. Starward checks in shortly after launch, and again after the daily reset while it stays running</value>
   </data>
   <data name="SignInButton_SignInSucceeded" xml:space="preserve">
     <value>Reward claimed successfully</value>

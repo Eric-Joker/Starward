@@ -14,8 +14,9 @@ namespace Starward.Features.GameRecord.SignIn;
 
 /// <summary>
 /// 自动签到：启动后先批量签一轮，之后常驻循环在 UTC+8 日界后再次签到。
-/// 是否签到按游戏区分（<see cref="AppConfig.GetAutoSignInEnabled(GameBiz)"/>）；
-/// 日界以 info 的 <c>Today</c> 为准，本机时钟只负责排期；失败冷却 10 分钟避免出错时反复请求。
+/// 是否签到按「游戏 + 通行证账号」区分（<see cref="AppConfig.GetAutoSignInEnabled(GameBiz, long)"/>），
+/// 与米游社工具箱一样每个账号各自开关；日界以 info 的 <c>Today</c> 为准，本机时钟只负责排期，
+/// 失败冷却 10 分钟避免出错时反复请求。
 /// <para>
 /// 0.19 没有常驻宿主，本服务由 <c>SystemTrayWindow</c>（唯一常驻窗口）在构造时调用
 /// <see cref="StartResident"/> 拉起；云游戏免费时长等其它常驻任务也挂在同一个窗口上。
@@ -98,18 +99,34 @@ internal class AutoSignInService
 
 
     /// <summary>
-    /// 指定游戏是否开启自动签到（按游戏区分）。
+    /// 指定通行证账号在指定游戏是否开启自动签到（按账号 + 游戏区分）。
     /// </summary>
     /// <param name="biz">游戏业务线，如 hk4e_cn。</param>
+    /// <param name="accountId">通行证账号 ID（Cookie 里的 account_id）。</param>
     /// <returns>是否已开启自动签到。</returns>
-    public bool IsEnabled(GameBiz biz) => AppConfig.GetAutoSignInEnabled(SignInGameSupport.Normalize(biz));
+    public bool IsEnabled(GameBiz biz, long accountId) => AppConfig.GetAutoSignInEnabled(SignInGameSupport.Normalize(biz), accountId);
 
     /// <summary>
-    /// 设置指定游戏的自动签到开关（按游戏区分）。
+    /// 设置指定通行证账号在指定游戏的自动签到开关（按账号 + 游戏区分）。
     /// </summary>
     /// <param name="biz">游戏业务线。</param>
+    /// <param name="accountId">通行证账号 ID。</param>
     /// <param name="value">是否开启。</param>
-    public void SetEnabled(GameBiz biz, bool value) => AppConfig.SetAutoSignInEnabled(SignInGameSupport.Normalize(biz), value);
+    public void SetEnabled(GameBiz biz, long accountId, bool value) => AppConfig.SetAutoSignInEnabled(SignInGameSupport.Normalize(biz), accountId, value);
+
+    /// <summary>
+    /// 角色所属的通行证账号 ID，也就是 Cookie 里的 <c>account_id</c>。
+    /// <para>
+    /// 新同步的角色行有 <see cref="GameRecordRole.Aid"/>；老数据没有这一列时从 Cookie 解析，
+    /// 解析不出账号的角色不参与自动签到（否则无法判断它属于哪个账号的开关）。
+    /// </para>
+    /// </summary>
+    /// <param name="role">游戏角色。</param>
+    /// <returns>通行证账号 ID；无法判断时返回 0。</returns>
+    public static long GetRoleAccountId(GameRecordRole role)
+    {
+        return role.Aid > 0 ? role.Aid : GameRecordRoleService.GetCookieAccountId(role.Cookie);
+    }
 
 
     /// <summary>
@@ -378,9 +395,9 @@ internal class AutoSignInService
         List<GameRecordRole> roles;
         try
         {
-            // 关了开关的游戏在此就滤掉：否则日志里的角色数会把它们算进去，与实际签到条数对不上
+            // 关了开关的游戏 / 账号在此就滤掉：否则日志里的角色数会把它们算进去，与实际签到条数对不上
             roles = GetAllGameRoles()
-                .Where(r => SignInGameSupport.IsSupported(r.GameBiz) && IsEnabled(r.GameBiz))
+                .Where(r => SignInGameSupport.IsSupported(r.GameBiz) && IsEnabled(r.GameBiz, GetRoleAccountId(r)))
                 .ToList();
         }
         catch (Exception ex)
@@ -417,7 +434,7 @@ internal class AutoSignInService
         {
             cancellationToken.ThrowIfCancellationRequested();
             // 取列表时已按开关滤过；这里再判一次是为了批量途中（错峰等待可达数十秒）用户关掉开关时立即生效
-            if (!IsEnabled(role.GameBiz))
+            if (!IsEnabled(role.GameBiz, GetRoleAccountId(role)))
             {
                 continue;
             }
