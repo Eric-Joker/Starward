@@ -1,4 +1,4 @@
-﻿using Microsoft.Data.Sqlite;
+using Microsoft.Data.Sqlite;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
 using Serilog;
@@ -37,6 +37,9 @@ using Starward.Features.GameRecord.Genshin;
 using Starward.Features.GameRecord.Planet;
 using Starward.Features.GameRecord.StarRail;
 using Starward.Features.GameRecord.ZZZ;
+using Starward.Features.LiveStreamGrab;
+using Starward.Features.LiveStreamGrab.Bilibili;
+using Starward.Features.LiveStreamGrab.Qr;
 using Starward.Features.Passport;
 using Starward.Features.PlayTime;
 using Starward.Features.RedeemCode;
@@ -199,6 +202,11 @@ public static partial class AppConfig
         sc.AddSingleton<MiyoLiveClient>();
         sc.AddSingleton<TimeNodeService>();
         sc.AddSingleton<RedeemCodeService>();
+
+        // 直播间抢码：任务宿主、B 站直播接口、扫到二维码后的通行证确认。
+        sc.AddSingleton<BilibiliLiveClient>();
+        sc.AddSingleton<QrClaimService>();
+        sc.AddSingleton<LiveStreamGrabService>();
 
     }
 

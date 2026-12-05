@@ -3811,4 +3811,109 @@
   <data name="PassportLogin_SendSmsCodeFirst" xml:space="preserve">
     <value>请先发送短信验证码</value>
   </data>
+  <data name="ToolboxSetting_LiveStreamGrab" xml:space="preserve">
+    <value>直播间抢码</value>
+  </data>
+  <data name="ToolboxSetting_LiveStreamGrabDesc" xml:space="preserve">
+    <value>抓取直播画面里的游戏登录二维码，用当前通行证自动确认登录</value>
+  </data>
+  <data name="LiveStreamGrabWindow_PlatformBilibili" xml:space="preserve">
+    <value>哔哩哔哩</value>
+  </data>
+  <data name="LiveStreamGrabWindow_PlatformLocalImage" xml:space="preserve">
+    <value>本地图片</value>
+  </data>
+  <data name="LiveStreamGrabWindow_RoomInput" xml:space="preserve">
+    <value>直播间地址或房间号</value>
+  </data>
+  <data name="LiveStreamGrabWindow_RoomInputPlaceholder" xml:space="preserve">
+    <value>例如 https://live.bilibili.com/12345 或 12345</value>
+  </data>
+  <data name="LiveStreamGrabWindow_StartGrab" xml:space="preserve">
+    <value>开始抢码</value>
+  </data>
+  <data name="LiveStreamGrabWindow_TaskList" xml:space="preserve">
+    <value>抢码任务</value>
+  </data>
+  <data name="LiveStreamGrabWindow_NoTask" xml:space="preserve">
+    <value>还没有任务。在左侧填写直播间后点「开始抢码」。</value>
+  </data>
+  <data name="LiveStreamGrabWindow_ConfirmDelete" xml:space="preserve">
+    <value>确认删除</value>
+  </data>
+  <data name="LiveStreamGrabWindow_StopTask" xml:space="preserve">
+    <value>中止任务</value>
+  </data>
+  <data name="LiveStreamGrabWindow_ViewingTask" xml:space="preserve">
+    <value>正在查看已提交的任务（只读）。点击上方标签可返回编辑。</value>
+  </data>
+  <data name="LiveStreamGrabWindow_CurrentPassport" xml:space="preserve">
+    <value>当前通行证</value>
+  </data>
+  <data name="LiveStreamGrabWindow_NotLoggedIn" xml:space="preserve">
+    <value>账号中心未登录通行证账号，请先在账号中心登录。</value>
+  </data>
+  <data name="LiveStreamGrabWindow_BilibiliGuide" xml:space="preserve">
+    <value>持续解码直播流的最新画面并识别其中的登录二维码，出现后立刻用上面的通行证账号抢占并确认。</value>
+  </data>
+  <data name="LiveStreamGrabWindow_LocalImageGuide" xml:space="preserve">
+    <value>把含有游戏登录二维码的图片拖到这里，或点击选择图片；识别后会立即用当前通行证确认登录。</value>
+  </data>
+  <data name="LiveStreamGrabWindow_DropImage" xml:space="preserve">
+    <value>把图片拖到这里，或点击选择图片</value>
+  </data>
+  <data name="LiveStreamGrabWindow_ImageResult" xml:space="preserve">
+    <value>识别结果</value>
+  </data>
+  <data name="LiveStreamGrabWindow_NoQrInImage" xml:space="preserve">
+    <value>没有从图片里识别到游戏登录二维码。</value>
+  </data>
+  <data name="LiveStreamGrabWindow_ClaimSuccess" xml:space="preserve">
+    <value>已用「{0}」确认登录：{1}</value>
+  </data>
+  <data name="LiveStreamGrabTask_WaitingForLive" xml:space="preserve">
+    <value>等待开播</value>
+  </data>
+  <data name="LiveStreamGrabTask_Connecting" xml:space="preserve">
+    <value>连接直播流…</value>
+  </data>
+  <data name="LiveStreamGrabTask_Watching" xml:space="preserve">
+    <value>识别二维码中</value>
+  </data>
+  <data name="LiveStreamGrabTask_Claiming" xml:space="preserve">
+    <value>正在抢占二维码…</value>
+  </data>
+  <data name="LiveStreamGrabTask_Claimed" xml:space="preserve">
+    <value>已抢到</value>
+  </data>
+  <data name="LiveStreamGrabTask_Aborted" xml:space="preserve">
+    <value>已中止</value>
+  </data>
+  <data name="LiveStreamGrabTask_Failed" xml:space="preserve">
+    <value>失败</value>
+  </data>
+  <data name="LiveStreamGrabTask_InvalidRoom" xml:space="preserve">
+    <value>直播间地址或房间号无法识别。</value>
+  </data>
+  <data name="LiveStreamGrabTask_ClaimedWithAccount" xml:space="preserve">
+    <value>已用「{0}」确认登录：{1}</value>
+  </data>
+  <data name="LiveStreamGrabTask_QrTakenByOthers" xml:space="preserve">
+    <value>二维码已被别人抢先，继续等待下一张。</value>
+  </data>
+  <data name="LiveStreamGrabTask_OriginalStream" xml:space="preserve">
+    <value>原画</value>
+  </data>
+  <data name="LiveStreamGrabTask_Stats" xml:space="preserve">
+    <value>{0} · {1} · 收流 {2} 帧 · 识别 {3} 帧 · 单帧 {4} ms</value>
+  </data>
+  <data name="LiveStreamGrabWindow_BilibiliCookie" xml:space="preserve">
+    <value>B 站 Cookie</value>
+  </data>
+  <data name="LiveStreamGrabWindow_BilibiliCookiePlaceholder" xml:space="preserve">
+    <value>粘贴浏览器 Cookie，或只填 SESSDATA 的值</value>
+  </data>
+  <data name="LiveStreamGrabWindow_BilibiliCookieHint" xml:space="preserve">
+    <value>未登录 B 站时最高只有 720P；填上 Cookie 才能拉到原画（1080P/高帧率）。只保存在本机。</value>
+  </data>
 </root>

@@ -1,4 +1,4 @@
-using Dapper;
+﻿using Dapper;
 using Starward.Core;
 using Starward.Core.HoYoPlay;
 using Starward.Features.Database;
@@ -1100,6 +1100,27 @@ public static partial class AppConfig
 
 
     #endregion
+
+
+
+    #region 直播间抢码
+
+
+
+    /// <summary>
+    /// B 站直播用的 Cookie（原画需要登录态，未登录最高只能拿到 720P）。
+    /// 只在本机保存，请求直播间信息时原样带上；拉视频流时不会发给 CDN。
+    /// </summary>
+    public static string? LiveStreamGrabBilibiliCookie
+    {
+        get => GetValue<string>();
+        set => SetValue(value);
+    }
+
+
+
+    #endregion
+
 
 
 

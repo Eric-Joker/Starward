@@ -843,6 +843,139 @@ public class PassportClient
 
 
 
+    #region 抢码（扫直播画面里别人的游戏内二维码）
+
+
+
+
+    /// <summary>
+    /// 抢码第一步：消费游戏内二维码票据，换取通行证侧的授权票据（<c>passport_qr_url</c> 里的 <c>tk</c>）。
+    /// <para>
+    /// 这一步不需要登录态，服务端先到先得；别人先扫掉同一张码会返回 <c>-107</c>（二维码已被使用），
+    /// 同一张码不能重试，只能等画面里出现新码。
+    /// </para>
+    /// </summary>
+    /// <param name="sdkHost">游戏 SDK 域名，例如 <c>https://hkrpg-sdk.mihoyo.com</c>。</param>
+    /// <param name="bizKey">游戏标识，例如 <c>hkrpg_cn</c>。</param>
+    /// <param name="appId">二维码里的数字 app_id（原神 4、星铁 8、绝区零 12）。</param>
+    /// <param name="ticket">二维码里的 ticket（24 位十六进制）。</param>
+    /// <param name="device">设备信息；为空时用通行证客户端自己的设备号。</param>
+    public async Task<PassportResult> PandaQrScanAsync(string sdkHost, string bizKey, int appId, string ticket, AndroidDeviceInfo? device = null, CancellationToken cancellationToken = default)
+    {
+        string deviceId = string.IsNullOrWhiteSpace(device?.DeviceId) ? DeviceId : device.DeviceId;
+        var body = new JsonObject
+        {
+            ["passport_app_id"] = AppIdBbs,
+            ["ticket"] = ticket,
+            ["app_id"] = appId,
+            ["device"] = deviceId,
+            ["ts"] = DateTimeOffset.UtcNow.ToUnixTimeSeconds(),
+        };
+        string url = $"{sdkHost.TrimEnd('/')}/{bizKey}/combo/panda/qrcode/scan";
+        var request = new HttpRequestMessage(HttpMethod.Post, url)
+        {
+            Content = CreateJsonContent(body),
+        };
+        AddPandaHeaders(request, device);
+        request.Headers.Remove("x-rpc-device_id");
+        request.Headers.TryAddWithoutValidation("x-rpc-device_id", deviceId);
+        return await SendAsync(request, cancellationToken);
+    }
+
+
+
+
+    /// <summary>
+    /// 抢码第二步：声称已扫码。用当前账号的 SToken 授权，<c>token_types</c> 从 <c>passport_qr_url</c> 里取。
+    /// </summary>
+    /// <param name="passportTicket"><c>passport_qr_url</c> 里的 <c>tk</c>。</param>
+    /// <param name="tokenTypes"><c>passport_qr_url</c> 里的 <c>token_types</c>（例如 <c>1</c>）。</param>
+    /// <param name="stoken">当前通行证账号的 SToken（V2）。</param>
+    /// <param name="mid">当前通行证账号的米游社 ID。</param>
+    public async Task<PassportResult> ScanQrLoginAsync(string passportTicket, string tokenTypes, string stoken, string mid, AndroidDeviceInfo? device = null, CancellationToken cancellationToken = default)
+    {
+        return await SendQrLoginAsync("scanQRLogin", passportTicket, tokenTypes, stoken, mid, device, cancellationToken);
+    }
+
+
+
+
+    /// <summary>
+    /// 抢码第三步：确认授权。成功后直播间那台游戏客户端会用当前账号登录。
+    /// </summary>
+    /// <param name="passportTicket"><c>passport_qr_url</c> 里的 <c>tk</c>。</param>
+    /// <param name="tokenTypes"><c>passport_qr_url</c> 里的 <c>token_types</c>（例如 <c>1</c>）。</param>
+    /// <param name="stoken">当前通行证账号的 SToken（V2）。</param>
+    /// <param name="mid">当前通行证账号的米游社 ID。</param>
+    public async Task<PassportResult> ConfirmQrLoginAsync(string passportTicket, string tokenTypes, string stoken, string mid, AndroidDeviceInfo? device = null, CancellationToken cancellationToken = default)
+    {
+        return await SendQrLoginAsync("confirmQRLogin", passportTicket, tokenTypes, stoken, mid, device, cancellationToken);
+    }
+
+
+
+
+    private async Task<PassportResult> SendQrLoginAsync(string action, string passportTicket, string tokenTypes, string stoken, string mid, AndroidDeviceInfo? device, CancellationToken cancellationToken)
+    {
+        var body = new JsonObject
+        {
+            ["ticket"] = passportTicket,
+            ["token_types"] = new JsonArray(tokenTypes),
+        };
+        string bodyText = body.ToJsonString(JsonOptions);
+        var request = new HttpRequestMessage(HttpMethod.Post, $"{HostPassport}/account/ma-cn-passport/app/{action}")
+        {
+            Content = new StringContent(bodyText, Encoding.UTF8, "application/json"),
+        };
+        // 签名和发送必须是同一份字节（DS 是本分支与 HAR 逐字节对齐的通行证 DS）。
+        request.Headers.TryAddWithoutValidation("DS", CreatePassportSecret(bodyText));
+        request.Headers.TryAddWithoutValidation("Cookie", $"stoken={stoken};mid={mid}");
+        AddPandaHeaders(request, device);
+        return await SendAsync(request, cancellationToken);
+    }
+
+
+
+
+    /// <summary>
+    /// 抢码流程的米游社 App 请求头。与游戏 SDK / 通行证扫码接口在 HAR 里抓到的头一致。
+    /// </summary>
+    private void AddPandaHeaders(HttpRequestMessage request, AndroidDeviceInfo? device)
+    {
+        request.Headers.TryAddWithoutValidation("x-rpc-app_id", AppIdBbs);
+        request.Headers.TryAddWithoutValidation("x-rpc-client_type", "2");
+        request.Headers.TryAddWithoutValidation("x-rpc-game_biz", "bbs_cn");
+        request.Headers.TryAddWithoutValidation("x-rpc-device_id", string.IsNullOrWhiteSpace(device?.DeviceId) ? DeviceId : device.DeviceId);
+        request.Headers.TryAddWithoutValidation("x-rpc-device_fp", string.IsNullOrWhiteSpace(device?.DeviceFp) ? DeviceFp : device.DeviceFp);
+        request.Headers.TryAddWithoutValidation("x-rpc-app_version", BbsVersion);
+        request.Headers.TryAddWithoutValidation("x-rpc-sdk_version", PassportSdkVersion);
+        request.Headers.TryAddWithoutValidation("x-rpc-account_version", PassportSdkVersion);
+        request.Headers.TryAddWithoutValidation("x-rpc-lifecycle_id", PassportLifecycleId);
+        if (device?.ExtFields is { } ext)
+        {
+            if (!string.IsNullOrWhiteSpace(ext.DeviceName))
+            {
+                request.Headers.TryAddWithoutValidation("x-rpc-device_name", Uri.EscapeDataString(ext.DeviceName));
+            }
+            if (!string.IsNullOrWhiteSpace(ext.Model))
+            {
+                request.Headers.TryAddWithoutValidation("x-rpc-device_model", Uri.EscapeDataString(ext.Model));
+            }
+            if (!string.IsNullOrWhiteSpace(ext.OsVersion))
+            {
+                request.Headers.TryAddWithoutValidation("x-rpc-sys_version", ext.OsVersion);
+            }
+        }
+    }
+
+
+
+
+    #endregion
+
+
+
+
     #endregion
 
 
