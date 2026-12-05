@@ -1,0 +1,311 @@
+<?xml version="1.0" encoding="utf-8" ?>
+<sf:WindowBase x:Class="Starward.Features.LiveStreamGrab.LiveStreamGrabWindow"
+               xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+               xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+               xmlns:d="http://schemas.microsoft.com/expression/blend/2008"
+               xmlns:lang="using:Starward.Language"
+               xmlns:local="using:Starward.Features.LiveStreamGrab"
+               xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
+               xmlns:sf="using:Starward.Features"
+               Title="LiveStreamGrabWindow"
+               x:DefaultBindMode="OneWay"
+               mc:Ignorable="d">
+
+    <Grid x:Name="RootGrid"
+          Padding="0,40,0,0"
+          Loaded="RootGrid_Loaded"
+          Unloaded="RootGrid_Unloaded">
+        <Grid.RowDefinitions>
+            <RowDefinition Height="Auto" />
+            <RowDefinition />
+        </Grid.RowDefinitions>
+
+        <!--  标题 + 当前通行证  -->
+        <Grid Margin="16,0,16,8" ColumnSpacing="12">
+            <Grid.ColumnDefinitions>
+                <ColumnDefinition Width="*" />
+                <ColumnDefinition Width="Auto" />
+            </Grid.ColumnDefinitions>
+            <StackPanel VerticalAlignment="Center" Orientation="Horizontal" Spacing="8">
+                <FontIcon FontSize="18" Glyph="&#xE7C3;" />
+                <TextBlock FontSize="18"
+                           FontWeight="Bold"
+                           Text="{x:Bind lang:Lang.ToolboxSetting_LiveStreamGrab}" />
+            </StackPanel>
+            <StackPanel Grid.Column="1"
+                        VerticalAlignment="Center"
+                        Orientation="Horizontal"
+                        Spacing="8">
+                <TextBlock VerticalAlignment="Center"
+                           FontSize="12"
+                           Foreground="{ThemeResource TextFillColorSecondaryBrush}"
+                           Text="{x:Bind lang:Lang.LiveStreamGrabWindow_CurrentPassport}" />
+                <TextBlock VerticalAlignment="Center"
+                           FontSize="12"
+                           Text="{x:Bind PassportDisplayName}" />
+                <TextBlock VerticalAlignment="Center"
+                           FontSize="12"
+                           Foreground="{ThemeResource TextFillColorTertiaryBrush}"
+                           Text="{x:Bind PassportIdText}" />
+            </StackPanel>
+        </Grid>
+
+        <Grid Grid.Row="1"
+              Margin="16,0,16,16"
+              ColumnSpacing="12">
+            <Grid.ColumnDefinitions>
+                <ColumnDefinition Width="*" />
+                <ColumnDefinition Width="360" />
+            </Grid.ColumnDefinitions>
+
+            <!--  横向平台标签  -->
+            <Pivot x:Name="Pivot_Platform" SelectionChanged="Pivot_Platform_SelectionChanged">
+                <Pivot.Resources>
+                    <Thickness x:Key="PivotItemMargin">0,0,0,0</Thickness>
+                    <Thickness x:Key="PivotHeaderItemMargin">12,0,12,0</Thickness>
+                    <Style BasedOn="{StaticResource DefaultPivotHeaderItemStyle}" TargetType="PivotHeaderItem">
+                        <Setter Property="Height" Value="36" />
+                        <Setter Property="FontSize" Value="16" />
+                        <Setter Property="FontWeight" Value="Bold" />
+                    </Style>
+                </Pivot.Resources>
+
+                <PivotItem x:Name="PivotItem_Bilibili" Header="{x:Bind lang:Lang.LiveStreamGrabWindow_PlatformBilibili}">
+                    <Grid Margin="2,8,2,0" RowSpacing="10">
+                        <Grid.RowDefinitions>
+                            <RowDefinition Height="Auto" />
+                            <RowDefinition Height="Auto" />
+                            <RowDefinition Height="Auto" />
+                            <RowDefinition Height="Auto" />
+                            <RowDefinition Height="Auto" />
+                            <RowDefinition Height="Auto" />
+                            <RowDefinition />
+                        </Grid.RowDefinitions>
+
+                        <!--  未登录提示  -->
+                        <TextBlock Foreground="{ThemeResource SystemFillColorCautionBrush}"
+                                   Text="{x:Bind lang:Lang.LiveStreamGrabWindow_NotLoggedIn}"
+                                   TextWrapping="Wrap"
+                                   Visibility="{x:Bind NotLoggedInVisibility}" />
+
+                        <!--  查看已提交任务时的只读提示  -->
+                        <TextBlock Grid.Row="1"
+                                   Foreground="{ThemeResource TextFillColorSecondaryBrush}"
+                                   Text="{x:Bind lang:Lang.LiveStreamGrabWindow_ViewingTask}"
+                                   TextWrapping="Wrap"
+                                   Visibility="{x:Bind ViewingTaskVisibility}" />
+
+                        <Grid Grid.Row="2" ColumnSpacing="8">
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="Auto" />
+                                <ColumnDefinition Width="*" />
+                                <ColumnDefinition Width="Auto" />
+                            </Grid.ColumnDefinitions>
+                            <TextBlock VerticalAlignment="Center"
+                                       Foreground="{ThemeResource TextFillColorSecondaryBrush}"
+                                       Text="{x:Bind lang:Lang.LiveStreamGrabWindow_RoomInput}" />
+                            <TextBox x:Name="TextBox_RoomInput"
+                                     Grid.Column="1"
+                                     MinWidth="240"
+                                     PlaceholderText="{x:Bind lang:Lang.LiveStreamGrabWindow_RoomInputPlaceholder}" />
+                            <!--  查看已提交任务时用只读文本替代输入框，避免还能被写  -->
+                            <TextBlock x:Name="TextBlock_ViewingRoomInput"
+                                       Grid.Column="1"
+                                       MinWidth="240"
+                                       VerticalAlignment="Center"
+                                       FontSize="14"
+                                       TextWrapping="Wrap"
+                                       Visibility="Collapsed" />
+                            <Button x:Name="Button_StartGrab"
+                                    Grid.Column="2"
+                                    Click="Button_StartGrab_Click"
+                                    Content="{x:Bind lang:Lang.LiveStreamGrabWindow_StartGrab}"
+                                    Style="{StaticResource AccentButtonStyle}" />
+                        </Grid>
+
+                        <!--  B 站登录态：原画需要登录，未登录最高只有 720P  -->
+                        <StackPanel x:Name="Panel_BilibiliCookie" Grid.Row="3" Spacing="2">
+                            <Grid ColumnSpacing="8">
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width="Auto" />
+                                    <ColumnDefinition Width="*" />
+                                </Grid.ColumnDefinitions>
+                                <TextBlock VerticalAlignment="Center"
+                                           Foreground="{ThemeResource TextFillColorSecondaryBrush}"
+                                           Text="{x:Bind lang:Lang.LiveStreamGrabWindow_BilibiliCookie}" />
+                                <TextBox x:Name="TextBox_BilibiliCookie"
+                                         Grid.Column="1"
+                                         MinWidth="240"
+                                         LostFocus="TextBox_BilibiliCookie_LostFocus"
+                                         PlaceholderText="{x:Bind lang:Lang.LiveStreamGrabWindow_BilibiliCookiePlaceholder}" />
+                            </Grid>
+                            <TextBlock FontSize="11"
+                                       Foreground="{ThemeResource TextFillColorTertiaryBrush}"
+                                       Text="{x:Bind lang:Lang.LiveStreamGrabWindow_BilibiliCookieHint}"
+                                       TextWrapping="Wrap" />
+                        </StackPanel>
+
+                        <TextBlock x:Name="TextBlock_FormMessage"
+                                   Grid.Row="4"
+                                   Foreground="{ThemeResource SystemFillColorCriticalBrush}"
+                                   TextWrapping="Wrap" />
+
+                        <TextBlock Grid.Row="5"
+                                   Foreground="{ThemeResource TextFillColorTertiaryBrush}"
+                                   Text="{x:Bind lang:Lang.LiveStreamGrabWindow_BilibiliGuide}"
+                                   TextWrapping="Wrap" />
+                    </Grid>
+                </PivotItem>
+
+                <PivotItem x:Name="PivotItem_LocalImage" Header="{x:Bind lang:Lang.LiveStreamGrabWindow_PlatformLocalImage}">
+                    <Grid Margin="2,8,2,0" RowSpacing="10">
+                        <Grid.RowDefinitions>
+                            <RowDefinition Height="Auto" />
+                            <RowDefinition Height="Auto" />
+                            <RowDefinition Height="Auto" />
+                            <RowDefinition />
+                        </Grid.RowDefinitions>
+
+                        <TextBlock Foreground="{ThemeResource TextFillColorTertiaryBrush}"
+                                   Text="{x:Bind lang:Lang.LiveStreamGrabWindow_LocalImageGuide}"
+                                   TextWrapping="Wrap" />
+
+                        <!--  拖放 / 点击选择图片  -->
+                        <Border x:Name="Border_DropZone"
+                                Grid.Row="1"
+                                MinHeight="180"
+                                Padding="16"
+                                AllowDrop="True"
+                                Background="{ThemeResource ControlFillColorDefaultBrush}"
+                                BorderBrush="{ThemeResource ControlStrokeColorDefaultBrush}"
+                                BorderThickness="1"
+                                CornerRadius="8"
+                                DragLeave="Border_DropZone_DragLeave"
+                                DragOver="Border_DropZone_DragOver"
+                                Drop="Border_DropZone_Drop"
+                                Tapped="Border_DropZone_Tapped">
+                            <StackPanel HorizontalAlignment="Center" VerticalAlignment="Center" Spacing="8">
+                                <FontIcon HorizontalAlignment="Center"
+                                          FontSize="28"
+                                          Foreground="{ThemeResource TextFillColorSecondaryBrush}"
+                                          Glyph="&#xEB9F;" />
+                                <TextBlock HorizontalAlignment="Center"
+                                           Foreground="{ThemeResource TextFillColorSecondaryBrush}"
+                                           Text="{x:Bind lang:Lang.LiveStreamGrabWindow_DropImage}"
+                                           TextWrapping="Wrap" />
+                            </StackPanel>
+                        </Border>
+
+                        <Image x:Name="Image_Preview"
+                               Grid.Row="2"
+                               MaxHeight="240"
+                               HorizontalAlignment="Left"
+                               Stretch="Uniform"
+                               Visibility="Collapsed" />
+
+                        <StackPanel Grid.Row="3" Spacing="4">
+                            <TextBlock Foreground="{ThemeResource TextFillColorSecondaryBrush}"
+                                       Text="{x:Bind lang:Lang.LiveStreamGrabWindow_ImageResult}" />
+                            <TextBlock x:Name="TextBlock_ImageResult" TextWrapping="Wrap" />
+                        </StackPanel>
+                    </Grid>
+                </PivotItem>
+            </Pivot>
+
+            <!--  纵向任务列表  -->
+            <Grid Grid.Column="1" RowSpacing="8">
+                <Grid.RowDefinitions>
+                    <RowDefinition Height="Auto" />
+                    <RowDefinition />
+                </Grid.RowDefinitions>
+                <TextBlock FontWeight="SemiBold" Text="{x:Bind lang:Lang.LiveStreamGrabWindow_TaskList}" />
+                <TextBlock x:Name="TextBlock_NoTask"
+                           Grid.Row="1"
+                           Margin="0,8,0,0"
+                           VerticalAlignment="Top"
+                           Foreground="{ThemeResource TextFillColorTertiaryBrush}"
+                           Text="{x:Bind lang:Lang.LiveStreamGrabWindow_NoTask}"
+                           TextWrapping="Wrap" />
+                <ListView x:Name="ListView_Tasks"
+                          Grid.Row="1"
+                          Padding="0,8,0,0"
+                          ItemsSource="{x:Bind Tasks}"
+                          SelectionMode="None">
+                    <ListView.ItemContainerStyle>
+                        <Style TargetType="ListViewItem">
+                            <Setter Property="Padding" Value="0" />
+                            <Setter Property="MinHeight" Value="0" />
+                            <Setter Property="Margin" Value="0,0,0,4" />
+                            <Setter Property="CornerRadius" Value="8" />
+                            <Setter Property="HorizontalContentAlignment" Value="Stretch" />
+                            <Setter Property="UseSystemFocusVisuals" Value="False" />
+                        </Style>
+                    </ListView.ItemContainerStyle>
+                    <ListView.ItemTemplate>
+                        <DataTemplate x:DataType="local:LiveStreamGrabTask">
+                            <Grid Height="88" Background="Transparent" ColumnSpacing="6">
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width="*" />
+                                    <ColumnDefinition Width="Auto" />
+                                </Grid.ColumnDefinitions>
+                                <!--  只有这块内容区响应“点行查看任务”，右侧按钮区不重叠，避免按钮点击被当成行点击  -->
+                                <Grid Background="Transparent" Tapped="TaskRow_Tapped">
+                                    <StackPanel VerticalAlignment="Center" Spacing="1">
+                                        <StackPanel Orientation="Horizontal" Spacing="6">
+                                            <TextBlock FontSize="13"
+                                                       FontWeight="SemiBold"
+                                                       Text="{x:Bind PlatformName}" />
+                                            <TextBlock FontSize="13"
+                                                       Text="{x:Bind RoomInput}"
+                                                       TextTrimming="CharacterEllipsis" />
+                                        </StackPanel>
+                                        <TextBlock FontSize="11"
+                                                   Foreground="{ThemeResource TextFillColorSecondaryBrush}"
+                                                   Text="{x:Bind StateText}" />
+                                        <TextBlock FontSize="11"
+                                                   Foreground="{ThemeResource TextFillColorTertiaryBrush}"
+                                                   Text="{x:Bind Detail}"
+                                                   TextTrimming="CharacterEllipsis" />
+                                        <TextBlock FontSize="11"
+                                                   Foreground="{ThemeResource SystemFillColorCautionBrush}"
+                                                   Text="{x:Bind Warning}"
+                                                   TextTrimming="CharacterEllipsis"
+                                                   TextWrapping="Wrap"
+                                                   ToolTipService.ToolTip="{x:Bind Warning}"
+                                                   Visibility="{x:Bind WarningVisibility}" />
+                                        <TextBlock FontSize="11"
+                                                   Foreground="{ThemeResource SystemFillColorSuccessBrush}"
+                                                   Text="{x:Bind Result}"
+                                                   TextTrimming="CharacterEllipsis"
+                                                   ToolTipService.ToolTip="{x:Bind Result}"
+                                                   Visibility="{x:Bind ResultVisibility}" />
+                                    </StackPanel>
+                                </Grid>
+                                <StackPanel Grid.Column="1"
+                                            VerticalAlignment="Center"
+                                            Orientation="Horizontal"
+                                            Spacing="2">
+                                    <Button Width="28"
+                                            Height="28"
+                                            Padding="0"
+                                            Click="TaskAbortButton_Click"
+                                            Style="{ThemeResource DateTimePickerFlyoutButtonStyle}"
+                                            ToolTipService.ToolTip="{x:Bind lang:Lang.LiveStreamGrabWindow_StopTask}"
+                                            Visibility="{x:Bind DeleteButtonVisibility}">
+                                        <FontIcon FontSize="12" Glyph="&#xE711;" />
+                                    </Button>
+                                    <Button MinWidth="64"
+                                            Height="28"
+                                            Padding="8,0"
+                                            Click="TaskDeleteButton_Click"
+                                            Content="{x:Bind lang:Lang.LiveStreamGrabWindow_ConfirmDelete}"
+                                            Visibility="{x:Bind ConfirmDeleteButtonVisibility}" />
+                                </StackPanel>
+                            </Grid>
+                        </DataTemplate>
+                    </ListView.ItemTemplate>
+                </ListView>
+            </Grid>
+        </Grid>
+    </Grid>
+</sf:WindowBase>

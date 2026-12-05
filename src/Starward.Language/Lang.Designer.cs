@@ -11043,5 +11043,322 @@ namespace Starward.Language {
             }
         }
         
+        /// <summary>
+        ///   查找类似 Live Stream QR Grab 的本地化字符串。
+        /// </summary>
+        public static string ToolboxSetting_LiveStreamGrab {
+            get {
+                return ResourceManager.GetString("ToolboxSetting_LiveStreamGrab", resourceCulture);
+            }
+        }
+        
+        /// <summary>
+        ///   查找类似 Grab the in-game login QR code from a live stream and confirm it with the current passport account 的本地化字符串。
+        /// </summary>
+        public static string ToolboxSetting_LiveStreamGrabDesc {
+            get {
+                return ResourceManager.GetString("ToolboxSetting_LiveStreamGrabDesc", resourceCulture);
+            }
+        }
+        
+        /// <summary>
+        ///   查找类似 Bilibili 的本地化字符串。
+        /// </summary>
+        public static string LiveStreamGrabWindow_PlatformBilibili {
+            get {
+                return ResourceManager.GetString("LiveStreamGrabWindow_PlatformBilibili", resourceCulture);
+            }
+        }
+        
+        /// <summary>
+        ///   查找类似 Local image 的本地化字符串。
+        /// </summary>
+        public static string LiveStreamGrabWindow_PlatformLocalImage {
+            get {
+                return ResourceManager.GetString("LiveStreamGrabWindow_PlatformLocalImage", resourceCulture);
+            }
+        }
+        
+        /// <summary>
+        ///   查找类似 Live room URL or room number 的本地化字符串。
+        /// </summary>
+        public static string LiveStreamGrabWindow_RoomInput {
+            get {
+                return ResourceManager.GetString("LiveStreamGrabWindow_RoomInput", resourceCulture);
+            }
+        }
+        
+        /// <summary>
+        ///   查找类似 e.g. https://live.bilibili.com/12345 or 12345 的本地化字符串。
+        /// </summary>
+        public static string LiveStreamGrabWindow_RoomInputPlaceholder {
+            get {
+                return ResourceManager.GetString("LiveStreamGrabWindow_RoomInputPlaceholder", resourceCulture);
+            }
+        }
+        
+        /// <summary>
+        ///   查找类似 Start grabbing 的本地化字符串。
+        /// </summary>
+        public static string LiveStreamGrabWindow_StartGrab {
+            get {
+                return ResourceManager.GetString("LiveStreamGrabWindow_StartGrab", resourceCulture);
+            }
+        }
+        
+        /// <summary>
+        ///   查找类似 Grab tasks 的本地化字符串。
+        /// </summary>
+        public static string LiveStreamGrabWindow_TaskList {
+            get {
+                return ResourceManager.GetString("LiveStreamGrabWindow_TaskList", resourceCulture);
+            }
+        }
+        
+        /// <summary>
+        ///   查找类似 No task yet. Fill in a live room on the left and start grabbing. 的本地化字符串。
+        /// </summary>
+        public static string LiveStreamGrabWindow_NoTask {
+            get {
+                return ResourceManager.GetString("LiveStreamGrabWindow_NoTask", resourceCulture);
+            }
+        }
+        
+        /// <summary>
+        ///   查找类似 Delete 的本地化字符串。
+        /// </summary>
+        public static string LiveStreamGrabWindow_ConfirmDelete {
+            get {
+                return ResourceManager.GetString("LiveStreamGrabWindow_ConfirmDelete", resourceCulture);
+            }
+        }
+        
+        /// <summary>
+        ///   查找类似 Stop and remove 的本地化字符串。
+        /// </summary>
+        public static string LiveStreamGrabWindow_StopTask {
+            get {
+                return ResourceManager.GetString("LiveStreamGrabWindow_StopTask", resourceCulture);
+            }
+        }
+        
+        /// <summary>
+        ///   查找类似 Viewing a submitted task (read-only). Click the tab above to edit a new one. 的本地化字符串。
+        /// </summary>
+        public static string LiveStreamGrabWindow_ViewingTask {
+            get {
+                return ResourceManager.GetString("LiveStreamGrabWindow_ViewingTask", resourceCulture);
+            }
+        }
+        
+        /// <summary>
+        ///   查找类似 Current passport 的本地化字符串。
+        /// </summary>
+        public static string LiveStreamGrabWindow_CurrentPassport {
+            get {
+                return ResourceManager.GetString("LiveStreamGrabWindow_CurrentPassport", resourceCulture);
+            }
+        }
+        
+        /// <summary>
+        ///   查找类似 No passport account. Sign in from the account center first. 的本地化字符串。
+        /// </summary>
+        public static string LiveStreamGrabWindow_NotLoggedIn {
+            get {
+                return ResourceManager.GetString("LiveStreamGrabWindow_NotLoggedIn", resourceCulture);
+            }
+        }
+        
+        /// <summary>
+        ///   查找类似 The newest frame of the live stream is decoded and scanned continuously; once the in-game login QR code appears it is claimed immediately with the account above. 的本地化字符串。
+        /// </summary>
+        public static string LiveStreamGrabWindow_BilibiliGuide {
+            get {
+                return ResourceManager.GetString("LiveStreamGrabWindow_BilibiliGuide", resourceCulture);
+            }
+        }
+        
+        /// <summary>
+        ///   查找类似 Drop an image containing the in-game login QR code here, or click to choose one. It will be confirmed with the current passport account right after scanning. 的本地化字符串。
+        /// </summary>
+        public static string LiveStreamGrabWindow_LocalImageGuide {
+            get {
+                return ResourceManager.GetString("LiveStreamGrabWindow_LocalImageGuide", resourceCulture);
+            }
+        }
+        
+        /// <summary>
+        ///   查找类似 Drop an image here, or click to choose 的本地化字符串。
+        /// </summary>
+        public static string LiveStreamGrabWindow_DropImage {
+            get {
+                return ResourceManager.GetString("LiveStreamGrabWindow_DropImage", resourceCulture);
+            }
+        }
+        
+        /// <summary>
+        ///   查找类似 Result 的本地化字符串。
+        /// </summary>
+        public static string LiveStreamGrabWindow_ImageResult {
+            get {
+                return ResourceManager.GetString("LiveStreamGrabWindow_ImageResult", resourceCulture);
+            }
+        }
+        
+        /// <summary>
+        ///   查找类似 No in-game login QR code was found in the image. 的本地化字符串。
+        /// </summary>
+        public static string LiveStreamGrabWindow_NoQrInImage {
+            get {
+                return ResourceManager.GetString("LiveStreamGrabWindow_NoQrInImage", resourceCulture);
+            }
+        }
+        
+        /// <summary>
+        ///   查找类似 Confirmed login with "{0}" for {1}. 的本地化字符串。
+        /// </summary>
+        public static string LiveStreamGrabWindow_ClaimSuccess {
+            get {
+                return ResourceManager.GetString("LiveStreamGrabWindow_ClaimSuccess", resourceCulture);
+            }
+        }
+        
+        /// <summary>
+        ///   查找类似 Waiting for the stream to start 的本地化字符串。
+        /// </summary>
+        public static string LiveStreamGrabTask_WaitingForLive {
+            get {
+                return ResourceManager.GetString("LiveStreamGrabTask_WaitingForLive", resourceCulture);
+            }
+        }
+        
+        /// <summary>
+        ///   查找类似 Connecting to the live stream 的本地化字符串。
+        /// </summary>
+        public static string LiveStreamGrabTask_Connecting {
+            get {
+                return ResourceManager.GetString("LiveStreamGrabTask_Connecting", resourceCulture);
+            }
+        }
+        
+        /// <summary>
+        ///   查找类似 Watching for a login QR code 的本地化字符串。
+        /// </summary>
+        public static string LiveStreamGrabTask_Watching {
+            get {
+                return ResourceManager.GetString("LiveStreamGrabTask_Watching", resourceCulture);
+            }
+        }
+        
+        /// <summary>
+        ///   查找类似 Claiming the QR code 的本地化字符串。
+        /// </summary>
+        public static string LiveStreamGrabTask_Claiming {
+            get {
+                return ResourceManager.GetString("LiveStreamGrabTask_Claiming", resourceCulture);
+            }
+        }
+        
+        /// <summary>
+        ///   查找类似 Claimed 的本地化字符串。
+        /// </summary>
+        public static string LiveStreamGrabTask_Claimed {
+            get {
+                return ResourceManager.GetString("LiveStreamGrabTask_Claimed", resourceCulture);
+            }
+        }
+        
+        /// <summary>
+        ///   查找类似 Aborted 的本地化字符串。
+        /// </summary>
+        public static string LiveStreamGrabTask_Aborted {
+            get {
+                return ResourceManager.GetString("LiveStreamGrabTask_Aborted", resourceCulture);
+            }
+        }
+        
+        /// <summary>
+        ///   查找类似 Failed 的本地化字符串。
+        /// </summary>
+        public static string LiveStreamGrabTask_Failed {
+            get {
+                return ResourceManager.GetString("LiveStreamGrabTask_Failed", resourceCulture);
+            }
+        }
+        
+        /// <summary>
+        ///   查找类似 The live room URL or number is invalid. 的本地化字符串。
+        /// </summary>
+        public static string LiveStreamGrabTask_InvalidRoom {
+            get {
+                return ResourceManager.GetString("LiveStreamGrabTask_InvalidRoom", resourceCulture);
+            }
+        }
+        
+        /// <summary>
+        ///   查找类似 Confirmed login with "{0}" for {1}. 的本地化字符串。
+        /// </summary>
+        public static string LiveStreamGrabTask_ClaimedWithAccount {
+            get {
+                return ResourceManager.GetString("LiveStreamGrabTask_ClaimedWithAccount", resourceCulture);
+            }
+        }
+        
+        /// <summary>
+        ///   查找类似 The QR code was already claimed by someone else. Waiting for the next one. 的本地化字符串。
+        /// </summary>
+        public static string LiveStreamGrabTask_QrTakenByOthers {
+            get {
+                return ResourceManager.GetString("LiveStreamGrabTask_QrTakenByOthers", resourceCulture);
+            }
+        }
+        
+        /// <summary>
+        ///   查找类似 original quality 的本地化字符串。
+        /// </summary>
+        public static string LiveStreamGrabTask_OriginalStream {
+            get {
+                return ResourceManager.GetString("LiveStreamGrabTask_OriginalStream", resourceCulture);
+            }
+        }
+        
+        /// <summary>
+        ///   查找类似 {0} · {1} · {2} received · {3} scanned · {4} ms 的本地化字符串。
+        /// </summary>
+        public static string LiveStreamGrabTask_Stats {
+            get {
+                return ResourceManager.GetString("LiveStreamGrabTask_Stats", resourceCulture);
+            }
+        }
+        
+
+        /// <summary>
+        ///   查找类似 Bilibili cookie 的本地化字符串。
+        /// </summary>
+        public static string LiveStreamGrabWindow_BilibiliCookie {
+            get {
+                return ResourceManager.GetString("LiveStreamGrabWindow_BilibiliCookie", resourceCulture);
+            }
+        }
+        
+        /// <summary>
+        ///   查找类似 Paste the browser cookie, or just the SESSDATA value 的本地化字符串。
+        /// </summary>
+        public static string LiveStreamGrabWindow_BilibiliCookiePlaceholder {
+            get {
+                return ResourceManager.GetString("LiveStreamGrabWindow_BilibiliCookiePlaceholder", resourceCulture);
+            }
+        }
+        
+        /// <summary>
+        ///   查找类似 Without signing in, Bilibili only serves 720P; fill in the cookie to get the original quality. Stored on this machine only. 的本地化字符串。
+        /// </summary>
+        public static string LiveStreamGrabWindow_BilibiliCookieHint {
+            get {
+                return ResourceManager.GetString("LiveStreamGrabWindow_BilibiliCookieHint", resourceCulture);
+            }
+        }
+        
+
     }
 }
